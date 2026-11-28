@@ -1,0 +1,944 @@
+diff --git a/itlwm/hal_iwm/ItlIwm.cpp b/itlwm/hal_iwm/ItlIwm.cpp
+index e0ed021..ca7efb9 100644
+--- a/itlwm/hal_iwm/ItlIwm.cpp
++++ b/itlwm/hal_iwm/ItlIwm.cpp
+@@ -62,6 +62,10 @@ releaseAll()
+ {
+     XYLog("%s\n", __FUNCTION__);
+     pci_intr_handle *intrHandler = com.ih;
++    if (com.sc_dbg_to) {
++        timeout_del(&com.sc_dbg_to);
++        timeout_free(&com.sc_dbg_to);
++    }
+     if (com.sc_calib_to) {
+         timeout_del(&com.sc_calib_to);
+         timeout_free(&com.sc_calib_to);
+diff --git a/itlwm/hal_iwm/ItlIwm.hpp b/itlwm/hal_iwm/ItlIwm.hpp
+index 082a6d8..0890212 100644
+--- a/itlwm/hal_iwm/ItlIwm.hpp
++++ b/itlwm/hal_iwm/ItlIwm.hpp
+@@ -387,6 +387,13 @@ public:
+ #ifdef IWM_DEBUG
+     const char *iwm_desc_lookup(uint32_t);
+     void    iwm_nic_error(struct iwm_softc *);
++    void    iwm_dbg_dump(struct iwm_softc *, const char *);
++    void    iwm_dbg_addrs(struct iwm_softc *, const char *);
++    void    iwm_dbg_publish(struct iwm_softc *, const char *);
++    void    iwm_dbg_hist(struct iwm_softc *, uint16_t tag, uint16_t code);
++    static void iwm_dbg_fast_timeout(void *arg);
++    void    iwm_dbg_cmd(struct iwm_softc *, struct iwm_host_cmd *);
++    void    iwm_dbg_intr(struct iwm_softc *, uint32_t r1, uint32_t r2);
+     void    iwm_nic_umac_error(struct iwm_softc *);
+ #endif
+     void    iwm_rx_mpdu(struct iwm_softc *, mbuf_t, void *, size_t,
+diff --git a/itlwm/hal_iwm/fw.cpp b/itlwm/hal_iwm/fw.cpp
+index 141a5a2..453b538 100644
+--- a/itlwm/hal_iwm/fw.cpp
++++ b/itlwm/hal_iwm/fw.cpp
+@@ -636,6 +636,16 @@ int ItlIwm::
+ iwm_post_alive(struct iwm_softc *sc)
+ {
+     XYLog("%s\n", __FUNCTION__);
++    if (sc->sc_uc_current == IWM_UCODE_TYPE_REGULAR && !sc->dbg.fast_on) {
++        sc->dbg.fast_on = 1;
++        {
++            uint64_t m = 0, ns = 0;
++            clock_get_uptime(&m);
++            absolutetime_to_nanoseconds(m, &ns);
++            sc->dbg.fast_start_ms = (uint32_t)(ns / 1000000ULL);
++        }
++        timeout_add_msec(&sc->sc_dbg_to, 100);
++    }
+     int nwords;
+     int err, chnl;
+     uint32_t base;
+@@ -1045,6 +1055,8 @@ int ItlIwm::
+ iwm_send_tx_ant_cfg(struct iwm_softc *sc, uint8_t valid_tx_ant)
+ {
+     XYLog("%s\n", __FUNCTION__);
++    if (sc->dbg.test_flags & 0x8)
++        valid_tx_ant = 1; /* itlwm-test bit3 */
+     struct iwm_tx_ant_cfg_cmd tx_ant_cmd = {
+         .valid = htole32(valid_tx_ant),
+     };
+@@ -1190,6 +1202,10 @@ iwm_config_ltr(struct iwm_softc *sc)
+         .flags = htole32(IWM_LTR_CFG_FLAG_FEATURE_ENABLE),
+     };
+     
++#if IWM_PATCH_SKIP_LTR_CONFIG
++    if (!(sc->dbg.test_flags & 0x2000))
++        return 0;
++#endif
+     if (!sc->sc_ltr_enabled)
+         return 0;
+     
+diff --git a/itlwm/hal_iwm/if_iwmvar.h b/itlwm/hal_iwm/if_iwmvar.h
+index 0b12d21..8569cc0 100644
+--- a/itlwm/hal_iwm/if_iwmvar.h
++++ b/itlwm/hal_iwm/if_iwmvar.h
+@@ -510,6 +510,7 @@ struct iwm_softc {
+ 
+ 	struct ieee80211_amrr sc_amrr;
+ 	CTimeout *sc_calib_to;
++	CTimeout *sc_dbg_to;
+ 	CTimeout *sc_led_blink_to;
+     pci_intr_handle_t ih;
+ 
+@@ -639,6 +640,39 @@ struct iwm_softc {
+ 	size_t sc_cmd_resp_len[IWM_TX_RING_COUNT];
+ 	int sc_nic_locks;
+ 
++	/* ---- diagnostics (see docs/INVESTIGATION-LOG.md) ---- */
++	struct {
++		uint64_t intr_total, intr_zero, intr_ffff;
++		uint64_t intr_fh_rx, intr_sw_rx, intr_periodic, intr_fh_tx;
++		uint64_t intr_sw_err, intr_hw_err, intr_rfkill, intr_alive, intr_scd;
++		uint64_t notif_calls, notif_pkts;
++		uint64_t rx_buf_unaligned, rx_buf_short, rx_buf_above4g, rx_buf_total;
++		uint64_t last_intr_ns;
++		uint32_t last_r1, last_r2;
++		uint64_t nmi_forced, lock_fail, dump_count;
++		int in_dump;
++		uint32_t publish_count;
++		int quiet;
++		int live_tick;
++		size_t buf_len;
++		char buf[16384];
++		struct {
++			uint32_t t_ms; uint16_t tag; uint16_t code;
++			uint32_t mask, gp, dram, hwif, reset, intr_total;
++		} hist[256];
++		uint32_t hist_n;
++		uint32_t test_flags;
++		int fast_on;
++		uint32_t fast_start_ms;
++		int scan_delayed;
++		struct { uint32_t t_ms, r1, r2, mask, gp, dram; } ihist[128];
++		uint32_t ihist_n;
++		int frozen;
++		uint32_t frozen_ms;
++		struct { uint16_t code, len; uint8_t b[96]; } cmdlog[40];
++		uint32_t cmdlog_n;
++	} dbg;
++
+ 	struct taskq *sc_nswq;
+ 
+ 	struct iwm_rx_phy_info sc_last_phy_info;
+diff --git a/itlwm/hal_iwm/io.cpp b/itlwm/hal_iwm/io.cpp
+index 8a61cc9..ec17b60 100644
+--- a/itlwm/hal_iwm/io.cpp
++++ b/itlwm/hal_iwm/io.cpp
+@@ -242,7 +242,12 @@ iwm_nic_lock(struct iwm_softc *sc)
+         return 1;
+     }
+ 
+-    XYLog("%s: acquiring device failed\n", DEVNAME(sc));
++    sc->dbg.lock_fail++;
++    XYLog("%s: acquiring device failed (GP_CNTRL=%08x RESET=%08x INT=%08x fail#%llu)\n", DEVNAME(sc),
++          IWM_READ(sc, IWM_CSR_GP_CNTRL), IWM_READ(sc, IWM_CSR_RESET),
++          IWM_READ(sc, IWM_CSR_INT), sc->dbg.lock_fail);
++    if (sc->dbg.lock_fail <= 2)
++        iwm_dbg_dump(sc, "lockfail");
+     return 0;
+ }
+ 
+diff --git a/itlwm/hal_iwm/itlhdr.h b/itlwm/hal_iwm/itlhdr.h
+index d809294..5f998ff 100644
+--- a/itlwm/hal_iwm/itlhdr.h
++++ b/itlwm/hal_iwm/itlhdr.h
+@@ -141,6 +141,12 @@
+ #define DEVNAME(_s)    ("itlwm")
+ #define IWM_DEBUG
+ 
++/* Ported from the OpenCore Kernel>Patch [5]/[6]/[7] entries (the binary patterns do not match the Debug build). Set to 0 to disable. */
++#define IWM_PATCH_CAM_NO_POWERSAVE  1   /* [5] iwm_power_update_device: flags=0 (CAM) */
++#define IWM_PATCH_SKIP_LTR_CONFIG   1   /* [6] iwm_config_ltr returns 0 tanpa kirim LTR_CONFIG */
++#define IWM_PATCH_TX_TIMER_SEC      4   /* [7] watchdog TX 15 s -> 4 s (stock = 15) */
++#define IWM_PATCH_SCAN_2GHZ_ONLY    0   /* scan 2.4 GHz channels only (test of the "card dies while scanning 5 GHz" hypothesis). 0 = normal */
++
+ #ifdef IWM_DEBUG
+ #define DPRINTF(x)    do { if (iwm_debug > 0) XYLog x; } while (0)
+ #define DPRINTFN(n, x)    do { if (iwm_debug >= (n)) XYLog x; } while (0)
+diff --git a/itlwm/hal_iwm/mac80211.cpp b/itlwm/hal_iwm/mac80211.cpp
+index 9b07749..12c723b 100644
+--- a/itlwm/hal_iwm/mac80211.cpp
++++ b/itlwm/hal_iwm/mac80211.cpp
+@@ -124,11 +124,38 @@
+ #include <IOKit/IOCommandGate.h>
+ #include <net80211/ieee80211_priv.h>
+ #include "rs.h"
++#include <IOKit/IODeviceTreeSupport.h>
++#include <IOKit/IORegistryEntry.h>
++#include <libkern/c++/OSData.h>
++#include <libkern/c++/OSString.h>
++#include <libkern/c++/OSNumber.h>
+ 
+ #ifdef IWM_DEBUG
+ int iwm_debug = 1;
+ #endif
+ 
++/* Log to kprintf AND to a buffer that is later published to the IORegistry (the dmesg ring is overwritten quickly). */
++#include <stdarg.h>
++static void iwm_dbg_log(struct iwm_softc *sc, const char *fmt, ...)
++{
++    char line[320];
++    va_list ap;
++    int n;
++    va_start(ap, fmt);
++    n = vsnprintf(line, sizeof(line), fmt, ap);
++    va_end(ap);
++    if (n <= 0)
++        return;
++    if (!sc->dbg.quiet)
++        kprintf("itlwm: %s", line);
++    if (sc->dbg.buf_len + (size_t)n + 1 < sizeof(sc->dbg.buf)) {
++        memcpy(sc->dbg.buf + sc->dbg.buf_len, line, n);
++        sc->dbg.buf_len += n;
++        sc->dbg.buf[sc->dbg.buf_len] = 0;
++    }
++}
++#define DBGLOG(sc, fmt, x...) iwm_dbg_log(sc, fmt, ##x)
++
+ int ItlIwm::
+ iwm_is_valid_channel(uint16_t ch_id)
+ {
+@@ -1899,7 +1926,7 @@ iwm_tx(struct iwm_softc *sc, mbuf_t m, struct ieee80211_node *ni, int ac)
+     }
+     
+     if (ic->ic_if.if_flags & IFF_UP)
+-        sc->sc_tx_timer[ring->qid] = 15;
++        sc->sc_tx_timer[ring->qid] = IWM_PATCH_TX_TIMER_SEC;
+     
+     return 0;
+ }
+@@ -2758,6 +2785,10 @@ iwm_calib_timeout(void *arg)
+     
+     splx(s);
+     
++    that->iwm_dbg_hist(sc, 1, 0);
++    if ((++sc->dbg.live_tick % 4) == 0)
++        that->iwm_dbg_dump(sc, "live");
++    
+     timeout_add_msec(&sc->sc_calib_to, 500);
+ }
+ 
+@@ -3679,6 +3710,247 @@ iwm_stop(struct _ifnet *ifp)
+     splx(s);
+ }
+ 
++void ItlIwm::
++iwm_dbg_publish(struct iwm_softc *sc, const char *tag)
++{
++    char name[48];
++    if (sc->dbg.buf_len == 0)
++        return;
++    if (!strcmp(tag, "live")) {
++        getController()->setProperty("DBG-live", sc->dbg.buf);
++    } else if (sc->dbg.publish_count < 24) {
++        snprintf(name, sizeof(name), "DBG-%02u-%s", sc->dbg.publish_count, tag);
++        getController()->setProperty(name, sc->dbg.buf);
++        sc->dbg.publish_count++;
++    }
++    sc->dbg.buf_len = 0;
++    sc->dbg.buf[0] = 0;
++}
++
++static uint64_t iwm_dbg_now_ns(void)
++{
++    uint64_t m = 0, ns = 0;
++    clock_get_uptime(&m);
++    absolutetime_to_nanoseconds(m, &ns);
++    return ns;
++}
++
++/* Ring of recent register samples (tag 1=calib tick, 2=host cmd sent, 3=intr) to see WHEN the device state is lost. */
++void ItlIwm::
++iwm_dbg_intr(struct iwm_softc *sc, uint32_t r1, uint32_t r2)
++{
++    uint32_t i;
++    if (sc->dbg.frozen)
++        return;
++    i = sc->dbg.ihist_n++ % 128;
++    sc->dbg.ihist[i].t_ms = (uint32_t)(iwm_dbg_now_ns() / 1000000ULL);
++    sc->dbg.ihist[i].r1 = r1;
++    sc->dbg.ihist[i].r2 = r2;
++    sc->dbg.ihist[i].mask = IWM_READ(sc, IWM_CSR_INT_MASK);
++    sc->dbg.ihist[i].gp = IWM_READ(sc, IWM_CSR_GP_CNTRL);
++    sc->dbg.ihist[i].dram = IWM_READ(sc, IWM_CSR_DRAM_INT_TBL_REG);
++}
++
++/* Remember the first bytes of the first host command of each id (PHY cfg, SCAN_REQ, ...). */
++void ItlIwm::
++iwm_dbg_cmd(struct iwm_softc *sc, struct iwm_host_cmd *hcmd)
++{
++    uint32_t i;
++    uint16_t code = (uint16_t)hcmd->id;
++    for (i = 0; i < sc->dbg.cmdlog_n && i < 40; i++)
++        if (sc->dbg.cmdlog[i].code == code)
++            return;
++    if (sc->dbg.cmdlog_n >= 40)
++        return;
++    i = sc->dbg.cmdlog_n++;
++    sc->dbg.cmdlog[i].code = code;
++    sc->dbg.cmdlog[i].len = hcmd->len[0];
++    memset(sc->dbg.cmdlog[i].b, 0, sizeof(sc->dbg.cmdlog[i].b));
++    if (hcmd->data[0] && hcmd->len[0])
++        memcpy(sc->dbg.cmdlog[i].b, hcmd->data[0],
++               hcmd->len[0] < sizeof(sc->dbg.cmdlog[i].b) ? hcmd->len[0] : sizeof(sc->dbg.cmdlog[i].b));
++}
++
++void ItlIwm::
++iwm_dbg_hist(struct iwm_softc *sc, uint16_t tag, uint16_t code)
++{
++    uint32_t i;
++    if (sc->dbg.frozen)
++        return;
++    /* Anomaly: ICT mode on in the driver but the device lost its ICT table => device state was reset. Freeze the rings. */
++    if ((sc->sc_flags & IWM_FLAG_USE_ICT) && IWM_READ(sc, IWM_CSR_DRAM_INT_TBL_REG) == 0) {
++        sc->dbg.frozen = 1;
++        sc->dbg.frozen_ms = (uint32_t)(iwm_dbg_now_ns() / 1000000ULL);
++        XYLog("DBG ANOMALY: device lost ICT table (reset?) at %u ms, tag=%u code=%u\n", sc->dbg.frozen_ms, tag, code);
++        return;
++    }
++    i = sc->dbg.hist_n++ % 256;
++    sc->dbg.hist[i].t_ms = (uint32_t)(iwm_dbg_now_ns() / 1000000ULL);
++    sc->dbg.hist[i].tag = tag;
++    sc->dbg.hist[i].code = code;
++    sc->dbg.hist[i].mask = IWM_READ(sc, IWM_CSR_INT_MASK);
++    sc->dbg.hist[i].gp = IWM_READ(sc, IWM_CSR_GP_CNTRL);
++    sc->dbg.hist[i].dram = IWM_READ(sc, IWM_CSR_DRAM_INT_TBL_REG);
++    sc->dbg.hist[i].hwif = IWM_READ(sc, IWM_CSR_HW_IF_CONFIG_REG);
++    sc->dbg.hist[i].reset = IWM_READ(sc, IWM_CSR_RESET);
++    sc->dbg.hist[i].intr_total = (uint32_t)sc->dbg.intr_total;
++}
++
++/* 100 ms register sampler for the first 40 s after the regular firmware comes alive (pinpoints when the device state is lost). */
++void ItlIwm::
++iwm_dbg_fast_timeout(void *arg)
++{
++    struct iwm_softc *sc = (struct iwm_softc *)arg;
++    ItlIwm *that = container_of(sc, ItlIwm, com);
++    uint32_t now = (uint32_t)(iwm_dbg_now_ns() / 1000000ULL);
++    that->iwm_dbg_hist(sc, 3, 0);
++    if (!sc->dbg.frozen && (now - sc->dbg.fast_start_ms) < 40000)
++        timeout_add_msec(&sc->sc_dbg_to, 100);
++    else
++        sc->dbg.fast_on = 0;
++}
++
++/* Print physical addresses of every DMA area (paging, rings, ICT, ...). */
++void ItlIwm::
++iwm_dbg_addrs(struct iwm_softc *sc, const char *why)
++{
++    int i;
++    DBGLOG(sc, "DBG[%s] DMA: fw=%llx kw=%llx ict=%llx sched=%llx\n", why,
++          (uint64_t)sc->fw_dma.paddr, (uint64_t)sc->kw_dma.paddr,
++          (uint64_t)sc->ict_dma.paddr, (uint64_t)sc->sched_dma.paddr);
++    DBGLOG(sc, "DBG[%s] RX: free=%llx stat=%llx used=%llx\n", why,
++          (uint64_t)sc->rxq.free_desc_dma.paddr,
++          (uint64_t)sc->rxq.stat_dma.paddr,
++          (uint64_t)sc->rxq.used_desc_dma.paddr);
++    for (i = 0; i < IWM_MAX_QUEUES; i++) {
++        if (sc->txq[i].desc_dma.vaddr == NULL)
++            continue;
++        DBGLOG(sc, "DBG[%s] TXQ%d: tfd=%llx cmd=%llx\n", why, i,
++              (uint64_t)sc->txq[i].desc_dma.paddr,
++              (uint64_t)sc->txq[i].cmd_dma.paddr);
++    }
++    DBGLOG(sc, "DBG[%s] paging: nblk=%d last=%d\n", why, sc->num_of_paging_blk,
++          sc->num_of_pages_in_last_blk);
++    for (i = 0; i < sc->num_of_paging_blk + 1 && i < IWM_NUM_OF_FW_PAGING_BLOCKS; i++) {
++        DBGLOG(sc, "DBG[%s] paging[%d] paddr=%llx size=%u vaddr=%p\n", why, i,
++              (uint64_t)sc->fw_paging_db[i].fw_paging_block.paddr,
++              sc->fw_paging_db[i].fw_paging_size,
++              sc->fw_paging_db[i].fw_paging_block.vaddr);
++    }
++}
++
++/*
++ * Dump CSRs / PCI config / driver counters WITHOUT taking nic_lock,
++ * so we can tell "firmware crashed" from "device fell off the bus / asleep".
++ * 0xffffffff on CSR reads => PCIe link down or D3.
++ */
++void ItlIwm::
++iwm_dbg_dump(struct iwm_softc *sc, const char *why)
++{
++    uint64_t now = iwm_dbg_now_ns();
++    int i;
++    UInt8 pmcap = 0;
++
++    if (sc->dbg.in_dump)
++        return;
++    sc->dbg.in_dump = 1;
++    sc->dbg.dump_count++;
++    sc->dbg.quiet = !strcmp(why, "live");
++    DBGLOG(sc, "DBG[%s] 80211 state=%s uptime_ms=%llu\n", why,
++          ieee80211_state_name[sc->sc_ic.ic_state], now / 1000000ULL);
++
++    DBGLOG(sc, "DBG[%s] ===== dump #%llu t_since_last_intr=%llu ms nic_locks=%d flags=0x%x =====\n",
++          why, sc->dbg.dump_count,
++          sc->dbg.last_intr_ns ? (now - sc->dbg.last_intr_ns) / 1000000ULL : 0ULL,
++          sc->sc_nic_locks, sc->sc_flags);
++    DBGLOG(sc, "DBG[%s] CSR HW_IF=%08x INT=%08x INT_MASK=%08x FH_INT=%08x GPIO_IN=%08x RESET=%08x\n",
++          why, IWM_READ(sc, IWM_CSR_HW_IF_CONFIG_REG), IWM_READ(sc, IWM_CSR_INT),
++          IWM_READ(sc, IWM_CSR_INT_MASK), IWM_READ(sc, IWM_CSR_FH_INT_STATUS),
++          IWM_READ(sc, IWM_CSR_GPIO_IN), IWM_READ(sc, IWM_CSR_RESET));
++    DBGLOG(sc, "DBG[%s] CSR GP_CNTRL=%08x HW_REV=%08x DRV_GP1=%08x DRV_GP2=%08x DRAM_INT_TBL=%08x GIO_CHICKEN=%08x\n",
++          why, IWM_READ(sc, IWM_CSR_GP_CNTRL), IWM_READ(sc, IWM_CSR_HW_REV),
++          IWM_READ(sc, IWM_CSR_UCODE_DRV_GP1), IWM_READ(sc, IWM_CSR_UCODE_DRV_GP2),
++          IWM_READ(sc, IWM_CSR_DRAM_INT_TBL_REG), IWM_READ(sc, IWM_CSR_GIO_CHICKEN_BITS));
++    DBGLOG(sc, "DBG[%s] MSIX(unused) FH_CAUSE=%08x HW_CAUSE=%08x\n", why,
++          IWM_READ(sc, IWM_CSR_MSIX_FH_INT_CAUSES_AD),
++          IWM_READ(sc, IWM_CSR_MSIX_HW_INT_CAUSES_AD));
++
++    /* PCI config space: cmd/status, PCIe DCSR, LCSR (link ctl+status), PM cap */
++    DBGLOG(sc, "DBG[%s] PCI cmd/status=%08x dcsr=%08x lcsr=%08x vendor=%08x\n", why,
++          pci_conf_read(sc->sc_pct, sc->sc_pcitag, PCI_COMMAND_STATUS_REG),
++          pci_conf_read(sc->sc_pct, sc->sc_pcitag, sc->sc_cap_off + 0x8),
++          pci_conf_read(sc->sc_pct, sc->sc_pcitag, sc->sc_cap_off + PCI_PCIE_LCSR),
++          pci_conf_read(sc->sc_pct, sc->sc_pcitag, 0));
++    if (sc->sc_pcitag && sc->sc_pcitag->findPCICapability(kIOPCIPowerManagementCapability, &pmcap) && pmcap) {
++        DBGLOG(sc, "DBG[%s] PCI PMCSR=%08x (cap@0x%x)\n", why,
++              pci_conf_read(sc->sc_pct, sc->sc_pcitag, (int)pmcap + 4), (int)pmcap);
++    }
++
++    DBGLOG(sc, "DBG[%s] INTR total=%llu zero=%llu ffff=%llu fh_rx=%llu sw_rx=%llu periodic=%llu fh_tx=%llu swerr=%llu hwerr=%llu rfkill=%llu alive=%llu scd=%llu last_r1=%08x last_r2=%08x\n",
++          why, sc->dbg.intr_total, sc->dbg.intr_zero, sc->dbg.intr_ffff,
++          sc->dbg.intr_fh_rx, sc->dbg.intr_sw_rx, sc->dbg.intr_periodic,
++          sc->dbg.intr_fh_tx, sc->dbg.intr_sw_err, sc->dbg.intr_hw_err,
++          sc->dbg.intr_rfkill, sc->dbg.intr_alive, sc->dbg.intr_scd,
++          sc->dbg.last_r1, sc->dbg.last_r2);
++    DBGLOG(sc, "DBG[%s] RX cur=%d closed_rb=%u closed_fr=%u finished_rb=%u notif_calls=%llu notif_pkts=%llu\n",
++          why, sc->rxq.cur,
++          sc->rxq.stat ? le16toh(sc->rxq.stat->closed_rb_num) : 0,
++          sc->rxq.stat ? le16toh(sc->rxq.stat->closed_fr_num) : 0,
++          sc->rxq.stat ? le16toh(sc->rxq.stat->finished_rb_num) : 0,
++          sc->dbg.notif_calls, sc->dbg.notif_pkts);
++    DBGLOG(sc, "DBG[%s] RXBUF total=%llu unaligned4k=%llu short(seg<4096)=%llu above4G=%llu\n",
++          why, sc->dbg.rx_buf_total, sc->dbg.rx_buf_unaligned,
++          sc->dbg.rx_buf_short, sc->dbg.rx_buf_above4g);
++    for (i = 0; i < IWM_MAX_QUEUES; i++) {
++        struct iwm_tx_ring *ring = &sc->txq[i];
++        if (ring->queued || sc->sc_tx_timer[i])
++            DBGLOG(sc, "DBG[%s] TXQ%d cur=%d read=%d queued=%d tail=%d timer=%d\n", why, i,
++                  ring->cur, ring->read, ring->queued, ring->tail, sc->sc_tx_timer[i]);
++    }
++    iwm_dbg_addrs(sc, why);
++    iwm_dbg_publish(sc, !strcmp(why, "live") ? "live" : "dump");
++    if (strcmp(why, "live")) {
++        uint32_t n = sc->dbg.hist_n, k, cnt = n < 120 ? n : 120;
++        sc->dbg.quiet = 1;
++        DBGLOG(sc, "HIST[%s] t_ms tag code | INT_MASK GP_CNTRL DRAM_INT_TBL HW_IF RESET intr_total (oldest->newest, tag1=tick 2=cmd)\n", why);
++        for (k = 0; k < cnt; k++) {
++            uint32_t j = (n - cnt + k) % 256;
++            DBGLOG(sc, "H %u %u %u | %08x %08x %08x %08x %08x %u\n",
++                   sc->dbg.hist[j].t_ms, sc->dbg.hist[j].tag, sc->dbg.hist[j].code,
++                   sc->dbg.hist[j].mask, sc->dbg.hist[j].gp, sc->dbg.hist[j].dram,
++                   sc->dbg.hist[j].hwif, sc->dbg.hist[j].reset, sc->dbg.hist[j].intr_total);
++        }
++        iwm_dbg_publish(sc, "hist");
++        {
++            uint32_t ni = sc->dbg.ihist_n, ci = ni < 128 ? ni : 128;
++            DBGLOG(sc, "IHIST[%s] frozen=%d frozen_ms=%u intr ring (oldest->newest): t_ms r1 r2 | INT_MASK GP_CNTRL DRAM_INT_TBL\n", why, sc->dbg.frozen, sc->dbg.frozen_ms);
++            for (k = 0; k < ci; k++) {
++                uint32_t j = (ni - ci + k) % 128;
++                DBGLOG(sc, "I %u %08x %08x | %08x %08x %08x\n", sc->dbg.ihist[j].t_ms,
++                       sc->dbg.ihist[j].r1, sc->dbg.ihist[j].r2, sc->dbg.ihist[j].mask,
++                       sc->dbg.ihist[j].gp, sc->dbg.ihist[j].dram);
++                if ((k % 40) == 39)
++                    iwm_dbg_publish(sc, "ihist");
++            }
++            iwm_dbg_publish(sc, "ihist");
++        }
++        if (sc->dbg.publish_count < 20 || !strcmp(why, "timeout-pre")) {
++            uint32_t m, b;
++            for (m = 0; m < sc->dbg.cmdlog_n && m < 40; m++) {
++                char hex[220];
++                size_t n = sc->dbg.cmdlog[m].len < 96 ? sc->dbg.cmdlog[m].len : 96;
++                for (b = 0; b < n; b++)
++                    snprintf(hex + b * 2, sizeof(hex) - b * 2, "%02x", sc->dbg.cmdlog[m].b[b]);
++                hex[n * 2] = 0;
++                DBGLOG(sc, "C id=0x%x len=%u %s\n", sc->dbg.cmdlog[m].code, sc->dbg.cmdlog[m].len, hex);
++            }
++            iwm_dbg_publish(sc, "cmds");
++        }
++    }
++    sc->dbg.quiet = 0;
++    sc->dbg.in_dump = 0;
++}
++
+ void ItlIwm::
+ iwm_watchdog(struct _ifnet *ifp)
+ {
+@@ -3696,9 +3968,19 @@ iwm_watchdog(struct _ifnet *ifp)
+     for (i = 0; i < nitems(sc->sc_tx_timer); i++) {
+         if (sc->sc_tx_timer[i] > 0) {
+             if (--sc->sc_tx_timer[i] == 0) {
+-                XYLog("%s: device timeout\n", DEVNAME(sc));
++                XYLog("%s: device timeout (txq %d)\n", DEVNAME(sc), i);
++                that->iwm_dbg_dump(sc, "timeout-pre");
++                /* Like Linux grab_nic_access failure: force an NMI so fw writes its error table. */
++                if (!(IWM_READ(sc, IWM_CSR_GP_CNTRL) == 0xffffffff)) {
++                    sc->dbg.nmi_forced++;
++                    IWM_WRITE(sc, IWM_CSR_RESET, IWM_CSR_RESET_REG_FLAG_FORCE_NMI);
++                    IOSleep(100);
++                    that->iwm_dbg_dump(sc, "timeout-post-nmi");
++                }
+ #ifdef IWM_DEBUG
+                 that->iwm_nic_error(sc);
++                that->iwm_nic_umac_error(sc);
++                that->iwm_dbg_publish(sc, "errlog");
+ #endif
+                 if ((sc->sc_flags & IWM_FLAG_SHUTDOWN) == 0) {
+                     task_add(systq, &sc->init_task);
+@@ -3861,39 +4143,39 @@ iwm_nic_umac_error(struct iwm_softc *sc)
+     base = sc->sc_uc.uc_umac_error_event_table;
+     
+     if (base < 0x800000) {
+-        XYLog("%s: Invalid error log pointer 0x%08x\n",
++        DBGLOG(sc, "%s: Invalid error log pointer 0x%08x\n",
+               DEVNAME(sc), base);
+         return;
+     }
+     
+     if (iwm_read_mem(sc, base, &table, sizeof(table)/sizeof(uint32_t))) {
+-        XYLog("%s: reading errlog failed\n", DEVNAME(sc));
++        DBGLOG(sc, "%s: reading errlog failed\n", DEVNAME(sc));
+         return;
+     }
+     
+     if (ERROR_START_OFFSET <= table.valid * ERROR_ELEM_SIZE) {
+-        XYLog("%s: Start UMAC Error Log Dump:\n", DEVNAME(sc));
+-        XYLog("%s: Status: 0x%x, count: %d\n", DEVNAME(sc),
++        DBGLOG(sc, "%s: Start UMAC Error Log Dump:\n", DEVNAME(sc));
++        DBGLOG(sc, "%s: Status: 0x%x, count: %d\n", DEVNAME(sc),
+               sc->sc_flags, table.valid);
+     }
+     
+-    XYLog("%s: 0x%08X | %s\n", DEVNAME(sc), table.error_id,
++    DBGLOG(sc, "%s: 0x%08X | %s\n", DEVNAME(sc), table.error_id,
+           iwm_desc_lookup(table.error_id));
+-    XYLog("%s: 0x%08X | umac branchlink1\n", DEVNAME(sc), table.blink1);
+-    XYLog("%s: 0x%08X | umac branchlink2\n", DEVNAME(sc), table.blink2);
+-    XYLog("%s: 0x%08X | umac interruptlink1\n", DEVNAME(sc), table.ilink1);
+-    XYLog("%s: 0x%08X | umac interruptlink2\n", DEVNAME(sc), table.ilink2);
+-    XYLog("%s: 0x%08X | umac data1\n", DEVNAME(sc), table.data1);
+-    XYLog("%s: 0x%08X | umac data2\n", DEVNAME(sc), table.data2);
+-    XYLog("%s: 0x%08X | umac data3\n", DEVNAME(sc), table.data3);
+-    XYLog("%s: 0x%08X | umac major\n", DEVNAME(sc), table.umac_major);
+-    XYLog("%s: 0x%08X | umac minor\n", DEVNAME(sc), table.umac_minor);
+-    XYLog("%s: 0x%08X | frame pointer\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: 0x%08X | umac branchlink1\n", DEVNAME(sc), table.blink1);
++    DBGLOG(sc, "%s: 0x%08X | umac branchlink2\n", DEVNAME(sc), table.blink2);
++    DBGLOG(sc, "%s: 0x%08X | umac interruptlink1\n", DEVNAME(sc), table.ilink1);
++    DBGLOG(sc, "%s: 0x%08X | umac interruptlink2\n", DEVNAME(sc), table.ilink2);
++    DBGLOG(sc, "%s: 0x%08X | umac data1\n", DEVNAME(sc), table.data1);
++    DBGLOG(sc, "%s: 0x%08X | umac data2\n", DEVNAME(sc), table.data2);
++    DBGLOG(sc, "%s: 0x%08X | umac data3\n", DEVNAME(sc), table.data3);
++    DBGLOG(sc, "%s: 0x%08X | umac major\n", DEVNAME(sc), table.umac_major);
++    DBGLOG(sc, "%s: 0x%08X | umac minor\n", DEVNAME(sc), table.umac_minor);
++    DBGLOG(sc, "%s: 0x%08X | frame pointer\n", DEVNAME(sc),
+           table.frame_pointer);
+-    XYLog("%s: 0x%08X | stack pointer\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: 0x%08X | stack pointer\n", DEVNAME(sc),
+           table.stack_pointer);
+-    XYLog("%s: 0x%08X | last host cmd\n", DEVNAME(sc), table.cmd_header);
+-    XYLog("%s: 0x%08X | isr status reg\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: 0x%08X | last host cmd\n", DEVNAME(sc), table.cmd_header);
++    DBGLOG(sc, "%s: 0x%08X | isr status reg\n", DEVNAME(sc),
+           table.nic_isr_pref);
+ }
+ 
+@@ -3951,70 +4233,70 @@ iwm_nic_error(struct iwm_softc *sc)
+     struct iwm_error_event_table table;
+     uint32_t base;
+     
+-    XYLog("%s: dumping device error log\n", DEVNAME(sc));
++    DBGLOG(sc, "%s: dumping device error log\n", DEVNAME(sc));
+     base = sc->sc_uc.uc_error_event_table;
+     if (base < 0x800000) {
+-        XYLog("%s: Invalid error log pointer 0x%08x\n",
++        DBGLOG(sc, "%s: Invalid error log pointer 0x%08x\n",
+               DEVNAME(sc), base);
+         return;
+     }
+     
+     if (iwm_read_mem(sc, base, &table, sizeof(table)/sizeof(uint32_t))) {
+-        XYLog("%s: reading errlog failed\n", DEVNAME(sc));
++        DBGLOG(sc, "%s: reading errlog failed\n", DEVNAME(sc));
+         return;
+     }
+     
+     if (!table.valid) {
+-        XYLog("%s: errlog not found, skipping\n", DEVNAME(sc));
++        DBGLOG(sc, "%s: errlog not found, skipping\n", DEVNAME(sc));
+         return;
+     }
+     
+     if (ERROR_START_OFFSET <= table.valid * ERROR_ELEM_SIZE) {
+-        XYLog("%s: Start Error Log Dump:\n", DEVNAME(sc));
+-        XYLog("%s: Status: 0x%x, count: %d\n", DEVNAME(sc),
++        DBGLOG(sc, "%s: Start Error Log Dump:\n", DEVNAME(sc));
++        DBGLOG(sc, "%s: Status: 0x%x, count: %d\n", DEVNAME(sc),
+               sc->sc_flags, table.valid);
+     }
+     
+-    XYLog("%s: 0x%08X | %-28s\n", DEVNAME(sc), table.error_id,
++    DBGLOG(sc, "%s: 0x%08X | %-28s\n", DEVNAME(sc), table.error_id,
+           iwm_desc_lookup(table.error_id));
+-    XYLog("%s: %08X | trm_hw_status0\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: %08X | trm_hw_status0\n", DEVNAME(sc),
+           table.trm_hw_status0);
+-    XYLog("%s: %08X | trm_hw_status1\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: %08X | trm_hw_status1\n", DEVNAME(sc),
+           table.trm_hw_status1);
+-    XYLog("%s: %08X | branchlink2\n", DEVNAME(sc), table.blink2);
+-    XYLog("%s: %08X | interruptlink1\n", DEVNAME(sc), table.ilink1);
+-    XYLog("%s: %08X | interruptlink2\n", DEVNAME(sc), table.ilink2);
+-    XYLog("%s: %08X | data1\n", DEVNAME(sc), table.data1);
+-    XYLog("%s: %08X | data2\n", DEVNAME(sc), table.data2);
+-    XYLog("%s: %08X | data3\n", DEVNAME(sc), table.data3);
+-    XYLog("%s: %08X | beacon time\n", DEVNAME(sc), table.bcon_time);
+-    XYLog("%s: %08X | tsf low\n", DEVNAME(sc), table.tsf_low);
+-    XYLog("%s: %08X | tsf hi\n", DEVNAME(sc), table.tsf_hi);
+-    XYLog("%s: %08X | time gp1\n", DEVNAME(sc), table.gp1);
+-    XYLog("%s: %08X | time gp2\n", DEVNAME(sc), table.gp2);
+-    XYLog("%s: %08X | uCode revision type\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: %08X | branchlink2\n", DEVNAME(sc), table.blink2);
++    DBGLOG(sc, "%s: %08X | interruptlink1\n", DEVNAME(sc), table.ilink1);
++    DBGLOG(sc, "%s: %08X | interruptlink2\n", DEVNAME(sc), table.ilink2);
++    DBGLOG(sc, "%s: %08X | data1\n", DEVNAME(sc), table.data1);
++    DBGLOG(sc, "%s: %08X | data2\n", DEVNAME(sc), table.data2);
++    DBGLOG(sc, "%s: %08X | data3\n", DEVNAME(sc), table.data3);
++    DBGLOG(sc, "%s: %08X | beacon time\n", DEVNAME(sc), table.bcon_time);
++    DBGLOG(sc, "%s: %08X | tsf low\n", DEVNAME(sc), table.tsf_low);
++    DBGLOG(sc, "%s: %08X | tsf hi\n", DEVNAME(sc), table.tsf_hi);
++    DBGLOG(sc, "%s: %08X | time gp1\n", DEVNAME(sc), table.gp1);
++    DBGLOG(sc, "%s: %08X | time gp2\n", DEVNAME(sc), table.gp2);
++    DBGLOG(sc, "%s: %08X | uCode revision type\n", DEVNAME(sc),
+           table.fw_rev_type);
+-    XYLog("%s: %08X | uCode version major\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: %08X | uCode version major\n", DEVNAME(sc),
+           table.major);
+-    XYLog("%s: %08X | uCode version minor\n", DEVNAME(sc),
++    DBGLOG(sc, "%s: %08X | uCode version minor\n", DEVNAME(sc),
+           table.minor);
+-    XYLog("%s: %08X | hw version\n", DEVNAME(sc), table.hw_ver);
+-    XYLog("%s: %08X | board version\n", DEVNAME(sc), table.brd_ver);
+-    XYLog("%s: %08X | hcmd\n", DEVNAME(sc), table.hcmd);
+-    XYLog("%s: %08X | isr0\n", DEVNAME(sc), table.isr0);
+-    XYLog("%s: %08X | isr1\n", DEVNAME(sc), table.isr1);
+-    XYLog("%s: %08X | isr2\n", DEVNAME(sc), table.isr2);
+-    XYLog("%s: %08X | isr3\n", DEVNAME(sc), table.isr3);
+-    XYLog("%s: %08X | isr4\n", DEVNAME(sc), table.isr4);
+-    XYLog("%s: %08X | last cmd Id\n", DEVNAME(sc), table.last_cmd_id);
+-    XYLog("%s: %08X | wait_event\n", DEVNAME(sc), table.wait_event);
+-    XYLog("%s: %08X | l2p_control\n", DEVNAME(sc), table.l2p_control);
+-    XYLog("%s: %08X | l2p_duration\n", DEVNAME(sc), table.l2p_duration);
+-    XYLog("%s: %08X | l2p_mhvalid\n", DEVNAME(sc), table.l2p_mhvalid);
+-    XYLog("%s: %08X | l2p_addr_match\n", DEVNAME(sc), table.l2p_addr_match);
+-    XYLog("%s: %08X | lmpm_pmg_sel\n", DEVNAME(sc), table.lmpm_pmg_sel);
+-    XYLog("%s: %08X | timestamp\n", DEVNAME(sc), table.u_timestamp);
+-    XYLog("%s: %08X | flow_handler\n", DEVNAME(sc), table.flow_handler);
++    DBGLOG(sc, "%s: %08X | hw version\n", DEVNAME(sc), table.hw_ver);
++    DBGLOG(sc, "%s: %08X | board version\n", DEVNAME(sc), table.brd_ver);
++    DBGLOG(sc, "%s: %08X | hcmd\n", DEVNAME(sc), table.hcmd);
++    DBGLOG(sc, "%s: %08X | isr0\n", DEVNAME(sc), table.isr0);
++    DBGLOG(sc, "%s: %08X | isr1\n", DEVNAME(sc), table.isr1);
++    DBGLOG(sc, "%s: %08X | isr2\n", DEVNAME(sc), table.isr2);
++    DBGLOG(sc, "%s: %08X | isr3\n", DEVNAME(sc), table.isr3);
++    DBGLOG(sc, "%s: %08X | isr4\n", DEVNAME(sc), table.isr4);
++    DBGLOG(sc, "%s: %08X | last cmd Id\n", DEVNAME(sc), table.last_cmd_id);
++    DBGLOG(sc, "%s: %08X | wait_event\n", DEVNAME(sc), table.wait_event);
++    DBGLOG(sc, "%s: %08X | l2p_control\n", DEVNAME(sc), table.l2p_control);
++    DBGLOG(sc, "%s: %08X | l2p_duration\n", DEVNAME(sc), table.l2p_duration);
++    DBGLOG(sc, "%s: %08X | l2p_mhvalid\n", DEVNAME(sc), table.l2p_mhvalid);
++    DBGLOG(sc, "%s: %08X | l2p_addr_match\n", DEVNAME(sc), table.l2p_addr_match);
++    DBGLOG(sc, "%s: %08X | lmpm_pmg_sel\n", DEVNAME(sc), table.lmpm_pmg_sel);
++    DBGLOG(sc, "%s: %08X | timestamp\n", DEVNAME(sc), table.u_timestamp);
++    DBGLOG(sc, "%s: %08X | flow_handler\n", DEVNAME(sc), table.flow_handler);
+     
+     if (sc->sc_uc.uc_umac_error_event_table)
+         iwm_nic_umac_error(sc);
+@@ -4044,8 +4326,10 @@ iwm_notif_intr(struct iwm_softc *sc)
+     
+     hw = le16toh(sc->rxq.stat->closed_rb_num) & 0xfff;
+     hw &= (count - 1);
++    sc->dbg.notif_calls++;
+     while (sc->rxq.cur != hw) {
+         struct iwm_rx_data *data = &sc->rxq.data[sc->rxq.cur];
++        sc->dbg.notif_pkts++;
+         iwm_rx_pkt(sc, data, &ml);
+         ADVANCE_RXQ(sc);
+     }
+@@ -4103,11 +4387,28 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
+         r1 = IWM_READ(sc, IWM_CSR_INT);
+         r2 = IWM_READ(sc, IWM_CSR_FH_INT_STATUS);
+     }
++    that->com.dbg.intr_total++;
++    that->com.dbg.last_intr_ns = iwm_dbg_now_ns();
++    that->iwm_dbg_intr(sc, r1, r2);
++    that->com.dbg.last_r1 = r1;
++    that->com.dbg.last_r2 = r2;
+     if (r1 == 0 && r2 == 0) {
++        that->com.dbg.intr_zero++;
+         goto out_ena;
+     }
+-    if (r1 == 0xffffffff || (r1 & 0xfffffff0) == 0xa5a5a5a0)
++    if (r1 == 0xffffffff || (r1 & 0xfffffff0) == 0xa5a5a5a0) {
++        that->com.dbg.intr_ffff++;
+         goto out;
++    }
++    if (r1 & IWM_CSR_INT_BIT_FH_RX) that->com.dbg.intr_fh_rx++;
++    if (r1 & IWM_CSR_INT_BIT_SW_RX) that->com.dbg.intr_sw_rx++;
++    if (r1 & IWM_CSR_INT_BIT_RX_PERIODIC) that->com.dbg.intr_periodic++;
++    if (r1 & IWM_CSR_INT_BIT_FH_TX) that->com.dbg.intr_fh_tx++;
++    if (r1 & IWM_CSR_INT_BIT_SW_ERR) that->com.dbg.intr_sw_err++;
++    if (r1 & IWM_CSR_INT_BIT_HW_ERR) that->com.dbg.intr_hw_err++;
++    if (r1 & IWM_CSR_INT_BIT_RF_KILL) that->com.dbg.intr_rfkill++;
++    if (r1 & IWM_CSR_INT_BIT_ALIVE) that->com.dbg.intr_alive++;
++    if (r1 & IWM_CSR_INT_BIT_SCD) that->com.dbg.intr_scd++;
+     
+     IWM_WRITE(sc, IWM_CSR_INT, r1 | ~sc->sc_intmask);
+     
+@@ -4127,7 +4428,10 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
+ #ifdef IWM_DEBUG
+         int i;
+         
++        that->iwm_dbg_dump(sc, "sw_err");
+         that->iwm_nic_error(sc);
++        that->iwm_nic_umac_error(sc);
++        that->iwm_dbg_publish(sc, "sw_err_errlog");
+         
+         /* Dump driver status (TX and RX rings) while we're here. */
+         XYLog("driver status:\n");
+@@ -4448,6 +4752,39 @@ intrFilter(OSObject *object, IOFilterInterruptEventSource *src)
+     return true;
+ }
+ 
++/* NVRAM variable "itlwm-test" (set with: sudo nvram itlwm-test=0x...) selects experimental switches; 0 / absent = stock behaviour. */
++static uint32_t iwm_dbg_read_test_flags(void)
++{
++    uint32_t v = 0;
++    char buf[40];
++    const char *str = NULL;
++    IORegistryEntry *opt = IORegistryEntry::fromPath("/options", gIODTPlane);
++    if (!opt)
++        return 0;
++    OSObject *o = opt->getProperty("itlwm-test");
++    if (o) {
++        OSString *s = OSDynamicCast(OSString, o);
++        OSData *d = OSDynamicCast(OSData, o);
++        OSNumber *n = OSDynamicCast(OSNumber, o);
++        if (n) {
++            v = (uint32_t)n->unsigned64BitValue();
++        } else {
++            if (s) {
++                str = s->getCStringNoCopy();
++            } else if (d) {
++                unsigned int len = d->getLength() < sizeof(buf) - 1 ? d->getLength() : sizeof(buf) - 1;
++                memcpy(buf, d->getBytesNoCopy(), len);
++                buf[len] = 0;
++                str = buf;
++            }
++            if (str)
++                v = (uint32_t)strtoul(str, NULL, 0);
++        }
++    }
++    opt->release();
++    return v;
++}
++
+ bool ItlIwm::
+ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+ {
+@@ -4460,6 +4797,13 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+     
+     sc->sc_pct = pa->pa_pc;
+     sc->sc_pcitag = pa->pa_tag;
++    sc->dbg.test_flags = iwm_dbg_read_test_flags();
++    XYLog("%s: itlwm-test flags = 0x%x\n", DEVNAME(sc), sc->dbg.test_flags);
++    {
++        char tf[48];
++        snprintf(tf, sizeof(tf), "0x%x", sc->dbg.test_flags);
++        getController()->setProperty("DBG-testflags", tf);
++    }
+     sc->sc_dmat = pa->pa_dmat;
+     
+     //    rw_init(&sc->ioctl_rwl, "iwmioctl");
+@@ -4838,6 +5182,7 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+     iwm_radiotap_attach(sc);
+ #endif
+     timeout_set(&sc->sc_calib_to, iwm_calib_timeout, sc);
++    timeout_set(&sc->sc_dbg_to, iwm_dbg_fast_timeout, sc);
+     timeout_set(&sc->sc_led_blink_to, iwm_led_blink_timeout, sc);
+     for (i = 0; i < nitems(sc->sc_rxba_data); i++) {
+         struct iwm_rxba_data *rxba = &sc->sc_rxba_data[i];
+diff --git a/itlwm/hal_iwm/phy.cpp b/itlwm/hal_iwm/phy.cpp
+index 669c560..2f8a058 100644
+--- a/itlwm/hal_iwm/phy.cpp
++++ b/itlwm/hal_iwm/phy.cpp
+@@ -252,6 +252,10 @@ iwm_phy_db_send_all_channel_groups(struct iwm_softc *sc, uint16_t type,
+ int ItlIwm::
+ iwm_send_phy_db_data(struct iwm_softc *sc)
+ {
++    if (sc->dbg.test_flags & 0x20) {
++        XYLog("itlwm-test: PHY_DB skipped\n");
++        return 0;
++    }
+     XYLog("%s\n", __FUNCTION__);
+     uint8_t *data = NULL;
+     uint16_t size = 0;
+@@ -401,7 +405,12 @@ iwm_send_phy_cfg_cmd(struct iwm_softc *sc)
+     struct iwm_phy_cfg_cmd phy_cfg_cmd;
+     enum iwm_ucode_type ucode_type = sc->sc_uc_current;
+     
+-    phy_cfg_cmd.phy_cfg = htole32(sc->sc_fw_phy_config);
++    uint32_t phycfg = sc->sc_fw_phy_config;
++    if (sc->dbg.test_flags & 0x8) {
++        phycfg = (phycfg & ~0x00ff0000u) | 0x00110000u; /* TX/RX chain: antenna A only */
++        XYLog("itlwm-test: PHY cfg single antenna (A) phy_cfg=0x%x\n", phycfg);
++    }
++    phy_cfg_cmd.phy_cfg = htole32(phycfg);
+     phy_cfg_cmd.calib_control.event_trigger =
+     sc->sc_default_calib[ucode_type].event_trigger;
+     phy_cfg_cmd.calib_control.flow_trigger =
+@@ -495,6 +504,16 @@ iwm_send_cmd(struct iwm_softc *sc, struct iwm_host_cmd *hcmd)
+     IOPhysicalSegment seg;
+     
+     code = hcmd->id;
++    if (sc->dbg.test_flags & 0xF00) {
++        uint32_t tf = sc->dbg.test_flags;
++        if ((code == 0x77 && (tf & 0x100)) || (code == 0x404 && (tf & 0x200)) ||
++            (code == 0xd1 && (tf & 0x400)) || (code == 0xd2 && (tf & 0x800))) {
++            XYLog("itlwm-test: command 0x%x skipped\n", code);
++            return 0;
++        }
++    }
++    iwm_dbg_hist(sc, 2, (uint16_t)code);
++    iwm_dbg_cmd(sc, hcmd);
+     async = hcmd->flags & IWM_CMD_ASYNC;
+     idx = ring->cur;
+     
+diff --git a/itlwm/hal_iwm/power.cpp b/itlwm/hal_iwm/power.cpp
+index 900f064..aa99a26 100644
+--- a/itlwm/hal_iwm/power.cpp
++++ b/itlwm/hal_iwm/power.cpp
+@@ -213,8 +213,15 @@ iwm_power_update_device(struct iwm_softc *sc)
+     struct iwm_device_power_cmd cmd = { };
+     struct ieee80211com *ic = &sc->sc_ic;
+     
++#if IWM_PATCH_CAM_NO_POWERSAVE
++    if (sc->dbg.test_flags & 0x2000) {
++        if (ic->ic_opmode != IEEE80211_M_MONITOR)
++            cmd.flags = htole16(IWM_DEVICE_POWER_FLAGS_POWER_SAVE_ENA_MSK);
++    }
++#else
+     if (ic->ic_opmode != IEEE80211_M_MONITOR)
+         cmd.flags = htole16(IWM_DEVICE_POWER_FLAGS_POWER_SAVE_ENA_MSK);
++#endif
+     
+     return iwm_send_cmd_pdu(sc,
+                             IWM_POWER_TABLE_CMD, 0, sizeof(cmd), &cmd);
+diff --git a/itlwm/hal_iwm/rx.cpp b/itlwm/hal_iwm/rx.cpp
+index 2b3e1c7..997ff04 100644
+--- a/itlwm/hal_iwm/rx.cpp
++++ b/itlwm/hal_iwm/rx.cpp
+@@ -316,6 +316,19 @@ iwm_rx_addbuf(struct iwm_softc *sc, int size, int idx)
+         return ENOMEM;
+     }
+     data->m = m;
++    sc->dbg.rx_buf_total++;
++    if (seg.location & 0xfff) {
++        if (sc->dbg.rx_buf_unaligned++ < 4)
++            XYLog("DBG rx buf idx=%d unaligned: paddr=%llx len=%llu\n", idx,
++                  (uint64_t)seg.location, (uint64_t)seg.length);
++    }
++    if (seg.length < (size_t)size) {
++        if (sc->dbg.rx_buf_short++ < 4)
++            XYLog("DBG rx buf idx=%d SHORT segment: paddr=%llx len=%llu want=%d\n", idx,
++                  (uint64_t)seg.location, (uint64_t)seg.length, size);
++    }
++    if ((uint64_t)seg.location >> 32)
++        sc->dbg.rx_buf_above4g++;
+     //    bus_dmamap_sync(sc->sc_dmat, data->map, 0, size, BUS_DMASYNC_PREREAD);
+     
+     /* Update RX descriptor. */
+diff --git a/itlwm/hal_iwm/scan.cpp b/itlwm/hal_iwm/scan.cpp
+index 78e85dd..df76a93 100644
+--- a/itlwm/hal_iwm/scan.cpp
++++ b/itlwm/hal_iwm/scan.cpp
+@@ -173,6 +173,14 @@ iwm_lmac_scan_fill_channels(struct iwm_softc *sc,
+          c++) {
+         if (c->ic_flags == 0)
+             continue;
++#if IWM_PATCH_SCAN_2GHZ_ONLY
++        if (!IEEE80211_IS_CHAN_2GHZ(c))
++            continue;
++#endif
++        if ((sc->dbg.test_flags & 0x1) && ieee80211_mhz2ieee(c->ic_freq, 0) != 6)
++            continue; /* itlwm-test bit0: channel 6 only */
++        if ((sc->dbg.test_flags & 0x10) && !IEEE80211_IS_CHAN_2GHZ(c))
++            continue; /* itlwm-test bit4: 2.4 GHz only */
+         
+         chan->channel_num = htole16(ieee80211_mhz2ieee(c->ic_freq, 0));
+         chan->iter_count = htole16(1);
+@@ -201,6 +209,14 @@ iwm_umac_scan_fill_channels(struct iwm_softc *sc,
+          c++) {
+         if (c->ic_flags == 0)
+             continue;
++#if IWM_PATCH_SCAN_2GHZ_ONLY
++        if (!IEEE80211_IS_CHAN_2GHZ(c))
++            continue;
++#endif
++        if ((sc->dbg.test_flags & 0x1) && ieee80211_mhz2ieee(c->ic_freq, 0) != 6)
++            continue; /* itlwm-test bit0: channel 6 only */
++        if ((sc->dbg.test_flags & 0x10) && !IEEE80211_IS_CHAN_2GHZ(c))
++            continue; /* itlwm-test bit4: 2.4 GHz only */
+         
+         chan->channel_num = ieee80211_mhz2ieee(c->ic_freq, 0);
+         chan->iter_count = 1;
+@@ -499,6 +515,14 @@ iwm_config_umac_scan(struct iwm_softc *sc)
+          nchan < sc->sc_capa_n_scan_channels; c++) {
+         if (c->ic_flags == 0)
+             continue;
++#if IWM_PATCH_SCAN_2GHZ_ONLY
++        if (!IEEE80211_IS_CHAN_2GHZ(c))
++            continue;
++#endif
++        if ((sc->dbg.test_flags & 0x1) && ieee80211_mhz2ieee(c->ic_freq, 0) != 6)
++            continue; /* itlwm-test bit0: channel 6 only */
++        if ((sc->dbg.test_flags & 0x10) && !IEEE80211_IS_CHAN_2GHZ(c))
++            continue; /* itlwm-test bit4: 2.4 GHz only */
+         scan_config->channel_array[nchan++] =
+         ieee80211_mhz2ieee(c->ic_freq, 0);
+     }
+@@ -596,6 +620,12 @@ iwm_umac_scan(struct iwm_softc *sc, int bgscan)
+     size_t req_len;
+     int err, async = bgscan;
+     
++    if ((sc->dbg.test_flags & 0x4) && !sc->dbg.scan_delayed) {
++        sc->dbg.scan_delayed = 1;
++        XYLog("itlwm-test: 3 s delay before the first scan\n");
++        IOSleep(3000);
++    }
++
+     req_len = iwm_umac_scan_size(sc);
+     if ((req_len < IWM_SCAN_REQ_UMAC_SIZE_V1 +
+          sizeof(struct iwm_scan_req_umac_tail_v1)) ||
+diff --git a/itlwm/hal_iwm/utils.cpp b/itlwm/hal_iwm/utils.cpp
+index e14de4d..4b860cb 100644
+--- a/itlwm/hal_iwm/utils.cpp
++++ b/itlwm/hal_iwm/utils.cpp
+@@ -128,6 +128,11 @@ iwm_send_bt_init_conf(struct iwm_softc *sc)
+     XYLog("%s\n", __FUNCTION__);
+     struct iwm_bt_coex_cmd bt_cmd;
+     
++    if (sc->dbg.test_flags & 0x2) {
++        XYLog("itlwm-test: BT_CONFIG skipped\n");
++        return 0;
++    }
++    
+     bt_cmd.mode = htole32(IWM_BT_COEX_NW);
+     bt_cmd.enabled_modules = htole32(IWM_BT_COEX_HIGH_BAND_RET | IWM_BT_COEX_SYNC2SCO_ENABLED);
+     

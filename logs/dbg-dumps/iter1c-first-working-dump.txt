@@ -1,0 +1,309 @@
+===== DBG-00-dump
+DBG[lockfail] 80211 state=SCAN uptime_ms=75374
+DBG[lockfail] ===== dump #1 t_since_last_intr=64606 ms nic_locks=0 flags=0x104 =====
+DBG[lockfail] CSR HW_IF=12080000 INT=00000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[lockfail] CSR GP_CNTRL=08040008 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[lockfail] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[lockfail] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[lockfail] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[lockfail] INTR total=118 zero=0 ffff=0 fh_rx=74 sw_rx=0 periodic=11 fh_tx=30 swerr=0 hwerr=0 rfkill=0 alive=3 scd=0 last_r1=10000000 last_r2=00000000
+DBG[lockfail] RX cur=35 closed_rb=35 closed_fr=0 finished_rb=0 notif_calls=85 notif_pkts=77
+DBG[lockfail] RXBUF total=514 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[lockfail] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[lockfail] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[lockfail] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[lockfail] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[lockfail] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[lockfail] TXQ3: tfd=2090a000 cmd=20912000
+DBG[lockfail] TXQ4: tfd=20927000 cmd=2092f000
+DBG[lockfail] TXQ5: tfd=20944000 cmd=2094c000
+DBG[lockfail] TXQ6: tfd=20961000 cmd=20969000
+DBG[lockfail] TXQ7: tfd=2097e000 cmd=20986000
+DBG[lockfail] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[lockfail] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[lockfail] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[lockfail] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[lockfail] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[lockfail] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[lockfail] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[lockfail] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[lockfail] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[lockfail] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[lockfail] paging: nblk=8 last=3
+DBG[lockfail] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[lockfail] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[lockfail] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[lockfail] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[lockfail] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[lockfail] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[lockfail] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[lockfail] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[lockfail] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-01-dump
+DBG[lockfail] 80211 state=SCAN uptime_ms=75606
+DBG[lockfail] ===== dump #2 t_since_last_intr=64838 ms nic_locks=0 flags=0x104 =====
+DBG[lockfail] CSR HW_IF=12080000 INT=00000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[lockfail] CSR GP_CNTRL=08040008 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[lockfail] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[lockfail] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[lockfail] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[lockfail] INTR total=118 zero=0 ffff=0 fh_rx=74 sw_rx=0 periodic=11 fh_tx=30 swerr=0 hwerr=0 rfkill=0 alive=3 scd=0 last_r1=10000000 last_r2=00000000
+DBG[lockfail] RX cur=35 closed_rb=35 closed_fr=0 finished_rb=0 notif_calls=85 notif_pkts=77
+DBG[lockfail] RXBUF total=514 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[lockfail] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[lockfail] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[lockfail] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[lockfail] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[lockfail] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[lockfail] TXQ3: tfd=2090a000 cmd=20912000
+DBG[lockfail] TXQ4: tfd=20927000 cmd=2092f000
+DBG[lockfail] TXQ5: tfd=20944000 cmd=2094c000
+DBG[lockfail] TXQ6: tfd=20961000 cmd=20969000
+DBG[lockfail] TXQ7: tfd=2097e000 cmd=20986000
+DBG[lockfail] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[lockfail] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[lockfail] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[lockfail] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[lockfail] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[lockfail] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[lockfail] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[lockfail] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[lockfail] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[lockfail] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[lockfail] paging: nblk=8 last=3
+DBG[lockfail] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[lockfail] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[lockfail] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[lockfail] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[lockfail] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[lockfail] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[lockfail] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[lockfail] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[lockfail] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-02-dump
+DBG[timeout-pre] 80211 state=RUN uptime_ms=103155
+DBG[timeout-pre] ===== dump #13 t_since_last_intr=16166 ms nic_locks=0 flags=0x239 =====
+DBG[timeout-pre] CSR HW_IF=b2080000 INT=04000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[timeout-pre] CSR GP_CNTRL=08040000 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[timeout-pre] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[timeout-pre] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[timeout-pre] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[timeout-pre] INTR total=2738 zero=0 ffff=0 fh_rx=1502 sw_rx=0 periodic=1194 fh_tx=50 swerr=0 hwerr=0 rfkill=0 alive=5 scd=0 last_r1=10000000 last_r2=00000000
+DBG[timeout-pre] RX cur=413 closed_rb=413 closed_fr=0 finished_rb=0 notif_calls=2685 notif_pkts=1530
+DBG[timeout-pre] RXBUF total=1121 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[timeout-pre] TXQ5 cur=0 read=0 queued=225 tail=31 timer=0
+DBG[timeout-pre] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[timeout-pre] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[timeout-pre] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[timeout-pre] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[timeout-pre] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[timeout-pre] TXQ3: tfd=2090a000 cmd=20912000
+DBG[timeout-pre] TXQ4: tfd=20927000 cmd=2092f000
+DBG[timeout-pre] TXQ5: tfd=20944000 cmd=2094c000
+DBG[timeout-pre] TXQ6: tfd=20961000 cmd=20969000
+DBG[timeout-pre] TXQ7: tfd=2097e000 cmd=20986000
+DBG[timeout-pre] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[timeout-pre] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[timeout-pre] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[timeout-pre] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[timeout-pre] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[timeout-pre] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[timeout-pre] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[timeout-pre] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[timeout-pre] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[timeout-pre] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[timeout-pre] paging: nblk=8 last=3
+DBG[timeout-pre] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[timeout-pre] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[timeout-pre] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[timeout-pre] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[timeout-pre] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[timeout-pre] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[timeout-pre] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[timeout-pre] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[timeout-pre] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-03-dump
+DBG[timeout-post-nmi] 80211 state=RUN uptime_ms=103257
+DBG[timeout-post-nmi] ===== dump #14 t_since_last_intr=16268 ms nic_locks=0 flags=0x239 =====
+DBG[timeout-post-nmi] CSR HW_IF=b2080000 INT=04000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[timeout-post-nmi] CSR GP_CNTRL=08040000 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[timeout-post-nmi] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[timeout-post-nmi] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[timeout-post-nmi] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[timeout-post-nmi] INTR total=2738 zero=0 ffff=0 fh_rx=1502 sw_rx=0 periodic=1194 fh_tx=50 swerr=0 hwerr=0 rfkill=0 alive=5 scd=0 last_r1=10000000 last_r2=00000000
+DBG[timeout-post-nmi] RX cur=413 closed_rb=413 closed_fr=0 finished_rb=0 notif_calls=2685 notif_pkts=1530
+DBG[timeout-post-nmi] RXBUF total=1121 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[timeout-post-nmi] TXQ5 cur=0 read=0 queued=225 tail=31 timer=0
+DBG[timeout-post-nmi] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[timeout-post-nmi] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[timeout-post-nmi] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[timeout-post-nmi] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[timeout-post-nmi] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[timeout-post-nmi] TXQ3: tfd=2090a000 cmd=20912000
+DBG[timeout-post-nmi] TXQ4: tfd=20927000 cmd=2092f000
+DBG[timeout-post-nmi] TXQ5: tfd=20944000 cmd=2094c000
+DBG[timeout-post-nmi] TXQ6: tfd=20961000 cmd=20969000
+DBG[timeout-post-nmi] TXQ7: tfd=2097e000 cmd=20986000
+DBG[timeout-post-nmi] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[timeout-post-nmi] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[timeout-post-nmi] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[timeout-post-nmi] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[timeout-post-nmi] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[timeout-post-nmi] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[timeout-post-nmi] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[timeout-post-nmi] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[timeout-post-nmi] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[timeout-post-nmi] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[timeout-post-nmi] paging: nblk=8 last=3
+DBG[timeout-post-nmi] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[timeout-post-nmi] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[timeout-post-nmi] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[timeout-post-nmi] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[timeout-post-nmi] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[timeout-post-nmi] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[timeout-post-nmi] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[timeout-post-nmi] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[timeout-post-nmi] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-04-errlog
+itlwm: dumping device error log
+itlwm: reading errlog failed
+itlwm: reading errlog failed
+
+===== DBG-05-dump
+DBG[timeout-pre] 80211 state=RUN uptime_ms=184335
+DBG[timeout-pre] ===== dump #43 t_since_last_intr=47357 ms nic_locks=0 flags=0x239 =====
+DBG[timeout-pre] CSR HW_IF=b2080000 INT=04000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[timeout-pre] CSR GP_CNTRL=08040000 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[timeout-pre] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[timeout-pre] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[timeout-pre] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[timeout-pre] INTR total=3918 zero=0 ffff=0 fh_rx=2146 sw_rx=0 periodic=1725 fh_tx=77 swerr=0 hwerr=0 rfkill=0 alive=7 scd=0 last_r1=10000000 last_r2=00000000
+DBG[timeout-pre] RX cur=59 closed_rb=59 closed_fr=0 finished_rb=0 notif_calls=3838 notif_pkts=2117
+DBG[timeout-pre] RXBUF total=1341 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[timeout-pre] TXQ5 cur=247 read=0 queued=225 tail=22 timer=0
+DBG[timeout-pre] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[timeout-pre] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[timeout-pre] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[timeout-pre] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[timeout-pre] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[timeout-pre] TXQ3: tfd=2090a000 cmd=20912000
+DBG[timeout-pre] TXQ4: tfd=20927000 cmd=2092f000
+DBG[timeout-pre] TXQ5: tfd=20944000 cmd=2094c000
+DBG[timeout-pre] TXQ6: tfd=20961000 cmd=20969000
+DBG[timeout-pre] TXQ7: tfd=2097e000 cmd=20986000
+DBG[timeout-pre] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[timeout-pre] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[timeout-pre] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[timeout-pre] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[timeout-pre] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[timeout-pre] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[timeout-pre] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[timeout-pre] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[timeout-pre] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[timeout-pre] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[timeout-pre] paging: nblk=8 last=3
+DBG[timeout-pre] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[timeout-pre] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[timeout-pre] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[timeout-pre] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[timeout-pre] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[timeout-pre] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[timeout-pre] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[timeout-pre] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[timeout-pre] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-06-dump
+DBG[timeout-post-nmi] 80211 state=RUN uptime_ms=184437
+DBG[timeout-post-nmi] ===== dump #45 t_since_last_intr=47459 ms nic_locks=0 flags=0x239 =====
+DBG[timeout-post-nmi] CSR HW_IF=b2080000 INT=04000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[timeout-post-nmi] CSR GP_CNTRL=08040000 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[timeout-post-nmi] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[timeout-post-nmi] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[timeout-post-nmi] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[timeout-post-nmi] INTR total=3918 zero=0 ffff=0 fh_rx=2146 sw_rx=0 periodic=1725 fh_tx=77 swerr=0 hwerr=0 rfkill=0 alive=7 scd=0 last_r1=10000000 last_r2=00000000
+DBG[timeout-post-nmi] RX cur=59 closed_rb=59 closed_fr=0 finished_rb=0 notif_calls=3838 notif_pkts=2117
+DBG[timeout-post-nmi] RXBUF total=1341 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[timeout-post-nmi] TXQ5 cur=247 read=0 queued=225 tail=22 timer=0
+DBG[timeout-post-nmi] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[timeout-post-nmi] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[timeout-post-nmi] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[timeout-post-nmi] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[timeout-post-nmi] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[timeout-post-nmi] TXQ3: tfd=2090a000 cmd=20912000
+DBG[timeout-post-nmi] TXQ4: tfd=20927000 cmd=2092f000
+DBG[timeout-post-nmi] TXQ5: tfd=20944000 cmd=2094c000
+DBG[timeout-post-nmi] TXQ6: tfd=20961000 cmd=20969000
+DBG[timeout-post-nmi] TXQ7: tfd=2097e000 cmd=20986000
+DBG[timeout-post-nmi] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[timeout-post-nmi] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[timeout-post-nmi] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[timeout-post-nmi] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[timeout-post-nmi] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[timeout-post-nmi] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[timeout-post-nmi] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[timeout-post-nmi] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[timeout-post-nmi] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[timeout-post-nmi] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[timeout-post-nmi] paging: nblk=8 last=3
+DBG[timeout-post-nmi] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[timeout-post-nmi] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[timeout-post-nmi] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[timeout-post-nmi] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[timeout-post-nmi] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[timeout-post-nmi] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[timeout-post-nmi] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[timeout-post-nmi] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[timeout-post-nmi] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
+===== DBG-07-errlog
+itlwm: dumping device error log
+itlwm: reading errlog failed
+itlwm: reading errlog failed
+
+===== DBG-live
+DBG[live] 80211 state=RUN uptime_ms=184434
+DBG[live] ===== dump #44 t_since_last_intr=47457 ms nic_locks=0 flags=0x239 =====
+DBG[live] CSR HW_IF=b2080000 INT=04000000 INT_MASK=00000000 FH_INT=00000000 GPIO_IN=00000000 RESET=00000011
+DBG[live] CSR GP_CNTRL=08040000 HW_REV=00000312 DRV_GP1=00000000 DRV_GP2=00000000 DRAM_INT_TBL=00000000 GIO_CHICKEN=d55555d5
+DBG[live] MSIX(unused) FH_CAUSE=00000000 HW_CAUSE=00000000
+DBG[live] PCI cmd/status=00100006 dcsr=00100c10 lcsr=00000000 vendor=9df08086
+DBG[live] PCI PMCSR=0d000008 (cap@0xc8)
+DBG[live] INTR total=3918 zero=0 ffff=0 fh_rx=2146 sw_rx=0 periodic=1725 fh_tx=77 swerr=0 hwerr=0 rfkill=0 alive=7 scd=0 last_r1=10000000 last_r2=00000000
+DBG[live] RX cur=59 closed_rb=59 closed_fr=0 finished_rb=0 notif_calls=3838 notif_pkts=2117
+DBG[live] RXBUF total=1341 unaligned4k=0 short(seg<4096)=0 above4G=0
+DBG[live] TXQ5 cur=247 read=0 queued=225 tail=22 timer=0
+DBG[live] DMA: fw=20858000 kw=25265d000 ict=25265a000 sched=208ae000
+DBG[live] RX: free=44da29000 stat=44da28000 used=44da47000
+DBG[live] TXQ0: tfd=208b3000 cmd=208bb000
+DBG[live] TXQ1: tfd=208d0000 cmd=208d8000
+DBG[live] TXQ2: tfd=208ed000 cmd=208f5000
+DBG[live] TXQ3: tfd=2090a000 cmd=20912000
+DBG[live] TXQ4: tfd=20927000 cmd=2092f000
+DBG[live] TXQ5: tfd=20944000 cmd=2094c000
+DBG[live] TXQ6: tfd=20961000 cmd=20969000
+DBG[live] TXQ7: tfd=2097e000 cmd=20986000
+DBG[live] TXQ8: tfd=2099b000 cmd=209a3000
+DBG[live] TXQ9: tfd=209b8000 cmd=209c0000
+DBG[live] TXQ10: tfd=209d5000 cmd=209dd000
+DBG[live] TXQ11: tfd=209f2000 cmd=209fa000
+DBG[live] TXQ12: tfd=20a0f000 cmd=20a17000
+DBG[live] TXQ13: tfd=20a2c000 cmd=20a34000
+DBG[live] TXQ14: tfd=20a49000 cmd=20a51000
+DBG[live] TXQ15: tfd=20a66000 cmd=20a6e000
+DBG[live] TXQ16: tfd=20a83000 cmd=20a8b000
+DBG[live] TXQ17: tfd=20aa0000 cmd=20aa8000
+DBG[live] paging: nblk=8 last=3
+DBG[live] paging[0] paddr=3ec8c6000 size=4096 vaddr=0xffffffbdd086f000
+DBG[live] paging[1] paddr=20abd000 size=32768 vaddr=0xffffffbdd3272000
+DBG[live] paging[2] paddr=20ac5000 size=32768 vaddr=0xffffffbdd32ba000
+DBG[live] paging[3] paddr=20acd000 size=32768 vaddr=0xffffffbdd3293000
+DBG[live] paging[4] paddr=20ad5000 size=32768 vaddr=0xffffffbdd327a000
+DBG[live] paging[5] paddr=20add000 size=32768 vaddr=0xffffffbdd3282000
+DBG[live] paging[6] paddr=20ae5000 size=32768 vaddr=0xffffffbdd328a000
+DBG[live] paging[7] paddr=20aed000 size=32768 vaddr=0xffffffbdd32ab000
+DBG[live] paging[8] paddr=20af5000 size=32768 vaddr=0xffffffbdd329b000
+
