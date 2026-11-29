@@ -36,5 +36,19 @@ Each iteration changed one thing in the instrumented itlwm build (upstream commi
 - 100 ms register sampler for 40 s after the regular firmware starts; switches to skip `POWER_TABLE`, `TEMP_REPORTING`, `SF_CFG`, `BEACON_FILTERING`.
 - `0xf04`: still dies. Precise timing: one life healthy until 9.73 s, last interrupt (RX burst) 10.19 s, defaults at 10.73 s; another life died between 21.99 and 22.09 s, 0.3 s after an RX burst.
 
+## Linux recon (v4 script) and ACPI review
+- Collected DSDT/SSDTs, full PCI config hex, runtime-PM state and iwlwifi tracepoints (`tools/linux-recon-all.sh`). First attempts produced empty traces because tracepoints exist only while the module is loaded; fixed by loading `iwlwifi` first, enabling the events, then restarting only `iwlmvm`.
+- `CNVW` ACPI device: `WRST` power resource always on, `_RST` = FLR. Checked against failure dumps: Bus Master/Memory Space still enabled and FLR bit clear, so no FLR. LTR already enabled on macOS. PCI config matches Linux.
+
+## Iteration 7 - register-write tracer
+- Every CSR write (32-bit and 8-bit) recorded: first 12000 writes plus a 8192-entry tail that freezes at reset detection; published as binary IORegistry properties; `tools/regdiff.py` compares with the Linux trace.
+- Init sequence matches Linux except the initial RX write index (504 vs 8) and cosmetic `HW_IF_CONFIG`/`CSR_RESET` details.
+
+## Iteration 8 - initial RX write index 504
+- Same as Linux. Card still dies. Timeline: scan at about 8.8 s, about 160 RX interrupts, interrupts stop at about 10.8 s with healthy registers, CSRs at defaults at about 12.1 s: the firmware goes silent first.
+
+## Runtime diff against Linux
+- Host command order before the first scan is the same; Linux-only commands are debug logging, `SHARED_MEM_CFG`, `LARI_CONFIG_CHANGE`. Interrupt ack/mask writes identical. No actionable difference.
+
 ## Conclusion so far
-The device is reset to its default state 0.3-1 s after an RX interrupt burst, with no firmware assert. Ruled out: DMA addresses/alignment, paging, MSI-X, 5 GHz, the scan itself, `BT_CONFIG`, `PHY_DB`, power-table/thermal/smart-FIFO/beacon-filter commands, firmware version, power save/LTR. Open: RX/RFH behaviour under bursts, platform power/clock handling of the CNVi function, or a marginal module. See `HANDOVER.md` section 8.
+The device is reset to its default state 0.3-1 s after an RX interrupt burst, with no firmware assert. Ruled out: DMA addresses/alignment, paging, MSI-X, 5 GHz, the scan itself, `BT_CONFIG`, `PHY_DB`, power-table/thermal/smart-FIFO/beacon-filter commands, firmware version, power save/LTR. Also ruled out: PCI config differences, ACPI/FLR, LTR, initial RX write index, host command order. Open, in order of likelihood: a degraded module / RF-power path (second-hand unit with liquid exposure; 11ac fails on Windows and Linux too), platform clocking not visible from software, host-command payload differences. See `HANDOVER.md` section 8.

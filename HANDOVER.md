@@ -1,12 +1,14 @@
 # Handover: itlwm + Intel AC 9560 (CNVi) on a ThinkPad X390 Hackintosh
 
-Status as of 2026-11-28. Read this first, then `docs/INVESTIGATION-LOG.md` for the iteration-by-iteration history.
+Status as of 2026-11-29. Read this first, then `docs/INVESTIGATION-LOG.md` for the iteration-by-iteration history.
 
 ## 1. Summary
 
 The internal Wi-Fi card (Intel Wireless-AC 9560, CNVi) is **stable on Windows and Linux** with the same access point and band, but on macOS with **itlwm** it stops responding 5-60 seconds after connecting (`device timeout` followed by `acquiring device failed`). It happens on every band and AP tried, with old and new firmware, with Bluetooth on or off, with HT/VHT/aggregation disabled, and with power save / LTR disabled. The CNVi initialisation sequence of itlwm was compared against Linux iwlwifi and matches.
 
-An instrumented build of itlwm (this repo's `patches/itlwm-diagnostics.patch`) showed that **at the moment of failure the card's CSRs return to power-on defaults** (the device is reset behind the driver), PCIe stays in D0, and the firmware reports no assert. The root cause is **not yet found**. Day-to-day, a USB Wi-Fi adapter was used instead.
+An instrumented build of itlwm (this repo's `patches/itlwm-diagnostics.patch`) showed that **at the moment of failure the card's CSRs return to power-on defaults** (the device is reset behind the driver), PCIe stays in D0, and the firmware reports no assert. The root cause is **not yet found**.
+
+**Important context added on 2026-11-29:** the laptop is a second-hand unit with a reported history of liquid exposure on the keyboard side (the keyboard was replaced). Moreover, the card is **not fully healthy even on Windows and Linux**: 5 GHz 802.11ac does not work there either (Windows stuck near 6 Mbps, Linux only ever uses 11n), while 11n works. A degraded RF/power path in the card or its slot is therefore now the leading hypothesis (see section 8); everything that can be compared in software against Linux has been compared and matches. Day-to-day, a USB Wi-Fi adapter was used instead.
 
 ## 2. Hardware and software
 
@@ -24,7 +26,7 @@ An instrumented build of itlwm (this repo's `patches/itlwm-diagnostics.patch`) s
 ## 3. Evidence per OS (open test AP, 2.4 GHz channel 6 unless noted)
 
 - **Windows:** 802.11n 2.4 GHz works (300/216 Mbps). Forced 5 GHz 802.11ac mode is flaky (stuck near 6 Mbps); 5 GHz 802.11n works (~150 Mbps). The event log showed zero resets/errors over the observation period.
-- **Linux:** about 15 minutes of download + video: one association, no disconnect, no firmware error (no "Microcode SW error", no "Timeout waiting for hardware", no queue stuck). It automatically uses 5 GHz 802.11n (150 Mbps).
+- **Linux:** about 15 minutes of download + video: one association, no disconnect, no firmware error (no "Microcode SW error", no "Timeout waiting for hardware", no queue stuck). It automatically uses 5 GHz 802.11n (150 Mbps); **802.11ac is never used/never works**.
 - **macOS/itlwm:** see sections 4 and 8.
 
 ## 4. Failure pattern (itlwm, consistent across boots)
@@ -67,11 +69,27 @@ An instrumented build of itlwm (this repo's `patches/itlwm-diagnostics.patch`) s
 4. **A real firmware crash looks different:** with the single-antenna switch the firmware raised `SW_ERR`, `nic_lock` kept working and the full error table was readable (`ADVANCED_SYSASSERT`, `NMI_INTERRUPT_LMAC_FATAL`). The real failure is a different class: no assert, `nic_lock` fails, registers are at defaults.
 5. After the reset, the driver's recovery sees `INT_MASK=0`, the TX queue stays full (`queued=225`), interrupts stop.
 
+6. **Firmware goes silent first** (iteration 8): scan sent at about 8.8 s, about 160 RX interrupts during the scan, interrupts stop at about 10.8 s while all registers still look healthy, and the CSRs fall back to defaults only about 1.3 s later (12.1 s). So the register reset is the consequence; the first visible event is the firmware no longer answering.
+
+## 7b. Software comparison against Linux (iterations 7-8, all negative)
+
+A register-write tracer (`IWM_WRITE`/`IWM_WRITE_1`, ring buffers published as `DBG-regtrace-head/tail`) was compared with a Linux `iwlwifi` trace (tracepoints `iwlwifi_io` + `iwlwifi`, collected with `tools/linux-recon-all.sh`; reference data in `logs/linux-reference/`). Compare with `tools/regdiff.py`.
+
+| Area | Result |
+|---|---|
+| PCI config space | Identical where comparable: DevCtl `0x00100c10`, PMCSR `0x0d000008`; LTR already enabled on macOS; ASPM not applicable (root-complex integrated endpoint) |
+| ACPI (`\_SB.PCI0.CNVW`) | Power resource `WRST` has `_STA`=1 and empty `_ON`/`_OFF`; `_RST` performs an FLR. FLR ruled out (Bus Master/Memory Space stay enabled, FLR bit clear at failure). Nothing in ACPI cuts power, so an SSDT would add nothing. See `logs/linux-reference/acpi-CNVW-excerpt.dsl` |
+| Init register sequence | RFH queue setup, `RFH_GEN_CFG`, scheduler (`SCD_*`), `UREG_CHICK`, `RELEASE_CPU_RESET` all match |
+| Initial RX write index | Linux writes `0x1f8` (504) to `RFH_Q0_FRBDCB_WIDX_TRG`; itlwm wrote 8. Changed to 504 (test switch `0x4000` restores 8): **still fails** |
+| Host command order before first scan | Same. Linux-only: `LDBG_CONFIG`, `DEBUG_GROUP 0x07` (debug logging), `SHARED_MEM_CFG` (reply only), `LARI_CONFIG_CHANGE` (BIOS band config), `LTR_CONFIG` (disabled in our build; re-enabling does not help) |
+| Interrupt ack/mask pattern | Same (ack = `r1 | ~mask`) |
+| Cosmetic init differences, not tested | `HW_IF_CONFIG` MAC step/dash `0x9008` vs Linux `0x9002` (legacy `hw_rev` conversion); `CSR_RESET` written as `0x80` instead of read-modify-write `0x91` |
+
 ## 8. Open candidates
 
-- Interaction of RX bursts with the RX flow handler (RFH) / receive buffer accounting on CNVi (the failure follows RX bursts).
-- Platform power/clock handling of the CNVi function that Windows/Linux get through ACPI power resources and that a Hackintosh does not run.
-- A marginal card that only fails with macOS' access pattern. Cheapest discriminator: try another CNVi module (9560/9462/9461 M.2 2230; AX201 is a different CNVi generation and is not compatible with this PCH).
+1. **A degraded module / RF or power path (leading hypothesis).** Second-hand laptop with liquid exposure; 11ac fails on Windows *and* Linux; every software-visible aspect matches Linux. Why would it only break on macOS? Possibly because itlwm drives the card with a different duty pattern (power save off in our build, active scanning, immediate HT MCS15 2SS TX, RX bursts) that exceeds what a marginal supply rail / RF stage tolerates, while Windows/Linux (power save, more conservative rate control) stay below the threshold. This is a hypothesis, not proven. Cheapest discriminators: reseat/clean the M.2 contacts, then try another CNVi module (9560/9462/9461 M.2 2230; AX201 is a different CNVi generation and is not compatible with this PCH).
+2. Platform power/clock handling of the CNVi function that cannot be seen from software (ACPI shows no power control for it).
+3. A firmware behaviour triggered only by something not yet compared (e.g. payload contents of host commands; the Linux hcmd tracepoint records IDs only).
 
 ## 9. How to reproduce / continue
 
@@ -96,6 +114,7 @@ xcodebuild -scheme itlwm -configuration Debug -derivedDataPath build
 | 0x20 | skip `PHY_DB` |
 | 0x100 / 0x200 / 0x400 / 0x800 | skip `POWER_TABLE` / `TEMP_REPORTING` / `SF_CFG` / `BEACON_FILTERING` |
 | 0x2000 | stock power behaviour (power save on, LTR_CONFIG sent) |
+| 0x4000 | initial RX write index 8 (stock) instead of 504 (Linux value) |
 
 ## 10. Pitfalls met during the investigation
 
@@ -104,11 +123,12 @@ xcodebuild -scheme itlwm -configuration Debug -derivedDataPath build
 - zsh has a `log` builtin; use `/usr/bin/log`.
 - IORegistry properties vanish on reboot; export before rebooting.
 - Never reset NVRAM on this machine class; the test variable above is a normal add/delete.
+- AirportItlwm builds for macOS 15 come from a separate fork (laobamac) and do not build from the upstream `AirportItlwm-Sonoma14.4` target: a Debug build of that target did not load on 15.x and removed Wi-Fi entirely. Instrumentation works only with the plain `itlwm` target.
 - Logs of a real session contain SSIDs/MACs/serials. The dumps in this repo were checked and contain none.
 
 ## 11. Ideas not yet tried
 
-- Hold the card in a state with RX queue fully populated from the start (write index 504 instead of 8) and compare behaviour under an RX burst.
-- Trace which host write happens right before the reset (a write-ordering log of PRPH/CSR accesses).
-- Run the same kext with an ACPI SSDT that exposes the CNVi power resources.
-- Swap the module for another CNVi card.
+- Swap the module for another CNVi card (best next step).
+- Capture host-command payloads on Linux (e.g. with `trace-cmd` + the `iwlwifi_dev_hcmd` raw data or `iwlmvm` debugfs) and diff field by field against `DBG-*-cmds`.
+- Cosmetic init differences listed in section 7b.
+- Done and negative: initial RX write index 504, register-write ordering trace, ACPI/SSDT review (nothing to emulate).

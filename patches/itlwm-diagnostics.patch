@@ -14,16 +14,17 @@ index e0ed021..ca7efb9 100644
          timeout_del(&com.sc_calib_to);
          timeout_free(&com.sc_calib_to);
 diff --git a/itlwm/hal_iwm/ItlIwm.hpp b/itlwm/hal_iwm/ItlIwm.hpp
-index 082a6d8..0890212 100644
+index 082a6d8..fe2cb06 100644
 --- a/itlwm/hal_iwm/ItlIwm.hpp
 +++ b/itlwm/hal_iwm/ItlIwm.hpp
-@@ -387,6 +387,13 @@ public:
+@@ -387,6 +387,14 @@ public:
  #ifdef IWM_DEBUG
      const char *iwm_desc_lookup(uint32_t);
      void    iwm_nic_error(struct iwm_softc *);
 +    void    iwm_dbg_dump(struct iwm_softc *, const char *);
 +    void    iwm_dbg_addrs(struct iwm_softc *, const char *);
 +    void    iwm_dbg_publish(struct iwm_softc *, const char *);
++    void    iwm_dbg_publish_regtrace(struct iwm_softc *);
 +    void    iwm_dbg_hist(struct iwm_softc *, uint16_t tag, uint16_t code);
 +    static void iwm_dbg_fast_timeout(void *arg);
 +    void    iwm_dbg_cmd(struct iwm_softc *, struct iwm_host_cmd *);
@@ -72,11 +73,67 @@ index 141a5a2..453b538 100644
      if (!sc->sc_ltr_enabled)
          return 0;
      
+diff --git a/itlwm/hal_iwm/hw.cpp b/itlwm/hal_iwm/hw.cpp
+index 53f610b..67b8a69 100644
+--- a/itlwm/hal_iwm/hw.cpp
++++ b/itlwm/hal_iwm/hw.cpp
+@@ -823,7 +823,13 @@ iwm_nic_rx_mq_init(struct iwm_softc *sc)
+     
+     IWM_WRITE_1(sc, IWM_CSR_INT_COALESCING, IWM_HOST_INT_TIMEOUT_DEF);
+     
+-    IWM_WRITE(sc, IWM_RFH_Q0_FRBDCB_WIDX_TRG, 8);
++    /*
++     * Linux iwlwifi hands the device (ring size - 8) = 504 free RBs right away
++     * (trace: write io[0x1c80] = 0x1f8). Stock itlwm/OpenBSD only gives 8 until the first RX
++     * interrupt. Test switch 0x4000 restores the stock value.
++     */
++    IWM_WRITE(sc, IWM_RFH_Q0_FRBDCB_WIDX_TRG,
++              (sc->dbg.test_flags & 0x4000) ? 8 : (IWM_RX_MQ_RING_COUNT - 8));
+     
+     return 0;
+ }
+diff --git a/itlwm/hal_iwm/if_iwmreg.h b/itlwm/hal_iwm/if_iwmreg.h
+index cdddd97..a99a8a3 100644
+--- a/itlwm/hal_iwm/if_iwmreg.h
++++ b/itlwm/hal_iwm/if_iwmreg.h
+@@ -6588,14 +6588,19 @@ iwm_rx_packet_payload_len(const struct iwm_rx_packet *pkt)
+ #define IWM_MIN_DBM    -100
+ #define IWM_MAX_DBM    -33    /* realistic guess */
+ 
++struct iwm_softc;
++void iwm_regtrace_w(struct iwm_softc *sc, uint32_t off, uint32_t val, int is8);
++
+ #define IWM_READ(sc, reg)                        \
+     bus_space_read_4((sc)->sc_st, (sc)->sc_sh, (reg))
+ 
+ #define IWM_WRITE(sc, reg, val)                        \
+-    bus_space_write_4((sc)->sc_st, (sc)->sc_sh, (reg), (val))
++    do { uint32_t __v = (val); iwm_regtrace_w((sc), (reg), __v, 0);    \
++         bus_space_write_4((sc)->sc_st, (sc)->sc_sh, (reg), __v); } while (0)
+ 
+ #define IWM_WRITE_1(sc, reg, val)                    \
+-    bus_space_write_1((sc)->sc_st, (sc)->sc_sh, (reg), (val))
++    do { uint8_t __v1 = (val); iwm_regtrace_w((sc), (reg), __v1, 1);    \
++         bus_space_write_1((sc)->sc_st, (sc)->sc_sh, (reg), __v1); } while (0)
+ 
+ #define IWM_SETBITS(sc, reg, mask)                    \
+     IWM_WRITE(sc, reg, IWM_READ(sc, reg) | (mask))
 diff --git a/itlwm/hal_iwm/if_iwmvar.h b/itlwm/hal_iwm/if_iwmvar.h
-index 0b12d21..8569cc0 100644
+index 0b12d21..78ff976 100644
 --- a/itlwm/hal_iwm/if_iwmvar.h
 +++ b/itlwm/hal_iwm/if_iwmvar.h
-@@ -510,6 +510,7 @@ struct iwm_softc {
+@@ -502,6 +502,10 @@ struct iwm_ba_task_data {
+     uint32_t        stop_tidmask;
+ };
+ 
++struct iwm_rt_ent { uint32_t t_us, off, val; };
++struct iwm_softc;
++void iwm_regtrace_w(struct iwm_softc *sc, uint32_t off, uint32_t val, int is8);
++
+ struct iwm_softc {
+ 	struct device sc_dev;
+ 	struct ieee80211com sc_ic;
+@@ -510,6 +514,7 @@ struct iwm_softc {
  
  	struct ieee80211_amrr sc_amrr;
  	CTimeout *sc_calib_to;
@@ -84,7 +141,7 @@ index 0b12d21..8569cc0 100644
  	CTimeout *sc_led_blink_to;
      pci_intr_handle_t ih;
  
-@@ -639,6 +640,39 @@ struct iwm_softc {
+@@ -639,6 +644,42 @@ struct iwm_softc {
  	size_t sc_cmd_resp_len[IWM_TX_RING_COUNT];
  	int sc_nic_locks;
  
@@ -119,6 +176,9 @@ index 0b12d21..8569cc0 100644
 +		uint32_t frozen_ms;
 +		struct { uint16_t code, len; uint8_t b[96]; } cmdlog[40];
 +		uint32_t cmdlog_n;
++		/* register-write trace: head = first N writes, tail = last M writes (frozen at state loss) */
++		struct iwm_rt_ent *rt_head, *rt_tail;
++		uint32_t rt_head_n, rt_tail_n;
 +	} dbg;
 +
  	struct taskq *sc_nswq;
@@ -160,7 +220,7 @@ index d809294..5f998ff 100644
  #define DPRINTF(x)    do { if (iwm_debug > 0) XYLog x; } while (0)
  #define DPRINTFN(n, x)    do { if (iwm_debug >= (n)) XYLog x; } while (0)
 diff --git a/itlwm/hal_iwm/mac80211.cpp b/itlwm/hal_iwm/mac80211.cpp
-index 9b07749..12c723b 100644
+index 9b07749..021cb18 100644
 --- a/itlwm/hal_iwm/mac80211.cpp
 +++ b/itlwm/hal_iwm/mac80211.cpp
 @@ -124,11 +124,38 @@
@@ -222,7 +282,7 @@ index 9b07749..12c723b 100644
      timeout_add_msec(&sc->sc_calib_to, 500);
  }
  
-@@ -3679,6 +3710,247 @@ iwm_stop(struct _ifnet *ifp)
+@@ -3679,6 +3710,288 @@ iwm_stop(struct _ifnet *ifp)
      splx(s);
  }
  
@@ -241,6 +301,26 @@ index 9b07749..12c723b 100644
 +    }
 +    sc->dbg.buf_len = 0;
 +    sc->dbg.buf[0] = 0;
++}
++
++
++/* Register-write tracer (diagnostic): records every CSR write for comparison with the Linux iwlwifi trace. */
++#define IWM_RT_HEAD 12000
++#define IWM_RT_TAIL 8192
++void iwm_regtrace_w(struct iwm_softc *sc, uint32_t off, uint32_t val, int is8)
++{
++    uint64_t m = 0, ns = 0;
++    struct iwm_rt_ent e;
++    if (!sc->dbg.rt_head || sc->dbg.frozen)
++        return;
++    clock_get_uptime(&m);
++    absolutetime_to_nanoseconds(m, &ns);
++    e.t_us = (uint32_t)(ns / 1000ULL);
++    e.off = off | (is8 ? 0x80000000u : 0);
++    e.val = val;
++    if (sc->dbg.rt_head_n < IWM_RT_HEAD)
++        sc->dbg.rt_head[sc->dbg.rt_head_n++] = e;
++    sc->dbg.rt_tail[sc->dbg.rt_tail_n++ % IWM_RT_TAIL] = e;
 +}
 +
 +static uint64_t iwm_dbg_now_ns(void)
@@ -360,6 +440,25 @@ index 9b07749..12c723b 100644
 + * so we can tell "firmware crashed" from "device fell off the bus / asleep".
 + * 0xffffffff on CSR reads => PCIe link down or D3.
 + */
++/* Publish the register-write trace as binary properties (12 bytes/entry: t_us, off|0x80000000 if 8-bit, val). */
++void ItlIwm::
++iwm_dbg_publish_regtrace(struct iwm_softc *sc)
++{
++    uint32_t n, start, i;
++    if (!sc->dbg.rt_head)
++        return;
++    getController()->setProperty("DBG-regtrace-head", sc->dbg.rt_head, sc->dbg.rt_head_n * sizeof(struct iwm_rt_ent));
++    n = sc->dbg.rt_tail_n < IWM_RT_TAIL ? sc->dbg.rt_tail_n : IWM_RT_TAIL;
++    start = sc->dbg.rt_tail_n - n;
++    struct iwm_rt_ent *lin = (struct iwm_rt_ent *)IOMalloc(n * sizeof(struct iwm_rt_ent));
++    if (lin) {
++        for (i = 0; i < n; i++)
++            lin[i] = sc->dbg.rt_tail[(start + i) % IWM_RT_TAIL];
++        getController()->setProperty("DBG-regtrace-tail", lin, n * sizeof(struct iwm_rt_ent));
++        IOFree(lin, n * sizeof(struct iwm_rt_ent));
++    }
++}
++
 +void ItlIwm::
 +iwm_dbg_dump(struct iwm_softc *sc, const char *why)
 +{
@@ -425,6 +524,8 @@ index 9b07749..12c723b 100644
 +    }
 +    iwm_dbg_addrs(sc, why);
 +    iwm_dbg_publish(sc, !strcmp(why, "live") ? "live" : "dump");
++    if (strcmp(why, "live"))
++        iwm_dbg_publish_regtrace(sc);
 +    if (strcmp(why, "live")) {
 +        uint32_t n = sc->dbg.hist_n, k, cnt = n < 120 ? n : 120;
 +        sc->dbg.quiet = 1;
@@ -470,7 +571,7 @@ index 9b07749..12c723b 100644
  void ItlIwm::
  iwm_watchdog(struct _ifnet *ifp)
  {
-@@ -3696,9 +3968,19 @@ iwm_watchdog(struct _ifnet *ifp)
+@@ -3696,9 +4009,19 @@ iwm_watchdog(struct _ifnet *ifp)
      for (i = 0; i < nitems(sc->sc_tx_timer); i++) {
          if (sc->sc_tx_timer[i] > 0) {
              if (--sc->sc_tx_timer[i] == 0) {
@@ -491,7 +592,7 @@ index 9b07749..12c723b 100644
  #endif
                  if ((sc->sc_flags & IWM_FLAG_SHUTDOWN) == 0) {
                      task_add(systq, &sc->init_task);
-@@ -3861,39 +4143,39 @@ iwm_nic_umac_error(struct iwm_softc *sc)
+@@ -3861,39 +4184,39 @@ iwm_nic_umac_error(struct iwm_softc *sc)
      base = sc->sc_uc.uc_umac_error_event_table;
      
      if (base < 0x800000) {
@@ -549,7 +650,7 @@ index 9b07749..12c723b 100644
            table.nic_isr_pref);
  }
  
-@@ -3951,70 +4233,70 @@ iwm_nic_error(struct iwm_softc *sc)
+@@ -3951,70 +4274,70 @@ iwm_nic_error(struct iwm_softc *sc)
      struct iwm_error_event_table table;
      uint32_t base;
      
@@ -660,7 +761,7 @@ index 9b07749..12c723b 100644
      
      if (sc->sc_uc.uc_umac_error_event_table)
          iwm_nic_umac_error(sc);
-@@ -4044,8 +4326,10 @@ iwm_notif_intr(struct iwm_softc *sc)
+@@ -4044,8 +4367,10 @@ iwm_notif_intr(struct iwm_softc *sc)
      
      hw = le16toh(sc->rxq.stat->closed_rb_num) & 0xfff;
      hw &= (count - 1);
@@ -671,7 +772,7 @@ index 9b07749..12c723b 100644
          iwm_rx_pkt(sc, data, &ml);
          ADVANCE_RXQ(sc);
      }
-@@ -4103,11 +4387,28 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
+@@ -4103,11 +4428,28 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
          r1 = IWM_READ(sc, IWM_CSR_INT);
          r2 = IWM_READ(sc, IWM_CSR_FH_INT_STATUS);
      }
@@ -701,7 +802,7 @@ index 9b07749..12c723b 100644
      
      IWM_WRITE(sc, IWM_CSR_INT, r1 | ~sc->sc_intmask);
      
-@@ -4127,7 +4428,10 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
+@@ -4127,7 +4469,10 @@ iwm_intr(OSObject *arg, IOInterruptEventSource* sender, int count)
  #ifdef IWM_DEBUG
          int i;
          
@@ -712,7 +813,7 @@ index 9b07749..12c723b 100644
          
          /* Dump driver status (TX and RX rings) while we're here. */
          XYLog("driver status:\n");
-@@ -4448,6 +4752,39 @@ intrFilter(OSObject *object, IOFilterInterruptEventSource *src)
+@@ -4448,6 +4793,39 @@ intrFilter(OSObject *object, IOFilterInterruptEventSource *src)
      return true;
  }
  
@@ -752,8 +853,19 @@ index 9b07749..12c723b 100644
  bool ItlIwm::
  iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
  {
-@@ -4460,6 +4797,13 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+@@ -4458,8 +4836,24 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+     int err;
+     int txq_i, i, j;
      
++    sc->dbg.rt_head = (struct iwm_rt_ent *)IOMalloc(sizeof(struct iwm_rt_ent) * IWM_RT_HEAD);
++    sc->dbg.rt_tail = (struct iwm_rt_ent *)IOMalloc(sizeof(struct iwm_rt_ent) * IWM_RT_TAIL);
++    if (!sc->dbg.rt_head || !sc->dbg.rt_tail) {
++        if (sc->dbg.rt_head) IOFree(sc->dbg.rt_head, sizeof(struct iwm_rt_ent) * IWM_RT_HEAD);
++        if (sc->dbg.rt_tail) IOFree(sc->dbg.rt_tail, sizeof(struct iwm_rt_ent) * IWM_RT_TAIL);
++        sc->dbg.rt_head = sc->dbg.rt_tail = NULL;
++    } else {
++        sc->dbg.rt_head_n = sc->dbg.rt_tail_n = 0;
++    }
      sc->sc_pct = pa->pa_pc;
      sc->sc_pcitag = pa->pa_tag;
 +    sc->dbg.test_flags = iwm_dbg_read_test_flags();
@@ -766,7 +878,7 @@ index 9b07749..12c723b 100644
      sc->sc_dmat = pa->pa_dmat;
      
      //    rw_init(&sc->ioctl_rwl, "iwmioctl");
-@@ -4838,6 +5182,7 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
+@@ -4838,6 +5232,7 @@ iwm_attach(struct iwm_softc *sc, struct pci_attach_args *pa)
      iwm_radiotap_attach(sc);
  #endif
      timeout_set(&sc->sc_calib_to, iwm_calib_timeout, sc);
